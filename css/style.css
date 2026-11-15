@@ -88,6 +88,7 @@ h1 {
   box-shadow: 0 4px 0 rgba(90,70,50,.2); flex: 0 0 auto;
 }
 .corner-btn { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; }
+.corner-btn.corner-left { right: auto; left: 16px; }
 .hud-info { flex: 1; background: rgba(255,250,240,.88); border-radius: 18px; padding: 6px 12px 8px; box-shadow: 0 4px 0 rgba(90,70,50,.15); min-width: 0; }
 #hudLevel { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .progress { position: relative; height: 10px; background: #e5f4ff; border-radius: 99px; margin: 6px 22px 0 4px; }
@@ -369,6 +370,44 @@ h1 {
 /* 레이스 버튼: 한 줄로 낮게 (🏁 레이스 5  ★★☆ 최고 2등) */
 .race-row { gap: 6px; margin: 8px 0 14px; }   /* 일반 레벨 칸 아래 (아래 꾸미기·상점 버튼과 띄움) */
 .race-btn { flex-direction: row; flex-wrap: nowrap; justify-content: center; gap: 4px; padding: 11px 2px; min-width: 0; white-space: nowrap; letter-spacing: -0.4px; }   /* 조금 두툼하게 */
-.race-btn .rn { font-size: 13px; flex-shrink: 0; }
-.race-btn .rs { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; font-size: 10px; flex-shrink: 0; }
-.race-btn .rs .stars.small { font-size: 10px; gap: 0; padding: 0; margin: 0; background: none; box-shadow: none; }
+.race-btn .rn { font-size: 17px; font-weight: 800; flex-shrink: 0; }   /* 레이스 이름 크게 */
+.race-btn .rs { display: flex; flex-wrap: nowrap; align-items: center; gap: 2px; font-size: 13px; flex-shrink: 0; }
+.race-btn .rs .stars.small { font-size: 12px; gap: 0; padding: 0; margin: 0; background: none; box-shadow: none; }
+
+/* ---------- ⚙️ 설정 ---------- */
+#settings { background: rgba(60, 50, 40, .35); z-index: 5; }
+.settings-panel { display: flex; flex-direction: column; gap: 10px; }
+.settings-panel h2 { margin: 0 0 4px; font-size: 27px; }
+#setBody { display: flex; flex-direction: column; gap: 10px; text-align: left; }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 16px; }
+.set-row > span { white-space: nowrap; }
+.set-seg { display: flex; gap: 4px; padding: 3px; border-radius: 999px; background: #efe5d3; }
+.set-seg button { font-size: 15px; padding: 6px 11px; border-radius: 999px; background: transparent; white-space: nowrap; opacity: .7; }
+.set-seg button.on { background: var(--yellow); box-shadow: 0 2px 0 var(--yellow-dark); opacity: 1; }
+.set-links { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 4px; }
+.set-links button { font-size: 15px; padding: 7px 14px; border-radius: 999px; background: #fff; box-shadow: 0 3px 0 #e8dcc6; }
+.set-links .privacy-link { margin-top: 0; }
+.lic-intro { font-size: 14px; opacity: .8; margin: 0; }
+details.lic { background: #fff; border-radius: 14px; padding: 8px 12px; box-shadow: 0 2px 0 #e8dcc6; }
+details.lic summary { cursor: pointer; display: flex; flex-direction: column; gap: 1px; list-style: none; }
+details.lic summary::-webkit-details-marker { display: none; }
+details.lic summary b { font-weight: normal; font-size: 16px; }
+details.lic summary span { font-size: 13px; opacity: .75; }
+details.lic summary small { font-size: 12px; opacity: .6; }
+details.lic pre { white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, monospace; font-size: 10.5px; line-height: 1.35; max-height: 40vh; overflow-y: auto; margin: 8px 0 2px; padding: 8px; background: #f7f1e6; border-radius: 10px; }
+.app-ver { font-size: 12px; opacity: .55; text-align: center; margin-top: -2px; }
+
+/* 🎈 풍선 공터: 날려 보낸 풍선 수 (오른쪽 위, 크게) */
+#hudBalloons {
+  position: absolute; right: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 102px); pointer-events: none;
+  font-size: 24px; line-height: 1; padding: 4px 12px 5px; border-radius: 999px; color: #fff;
+  background: rgba(255, 107, 129, .9); box-shadow: 0 4px 0 rgba(170, 50, 75, .45);
+  -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; font-variant-numeric: tabular-nums;
+}
+#hudBalloons.done { background: rgba(60, 179, 113, .92); box-shadow: 0 4px 0 rgba(30, 110, 70, .45); }
+#hudBalloons.bump { animation: pop .35s cubic-bezier(.2, 1.6, .4, 1); }
+/* 레벨 선택: 상점 버튼을 조금 크게 */
+.levels-bottom .shop-btn, .levels-bottom .wardrobe-btn {   /* 상점 · 꾸미기: 같은 크기·같은 줄, 둘 다 색 있는 버튼 */
+  display: inline-flex; align-items: center; gap: 3px; height: 36px; font-size: 15px; line-height: 1; padding: 0 13px; border-radius: 999px; vertical-align: middle;
+}
+.levels-bottom .shop-btn { background: #ffb6cb; box-shadow: 0 3px 0 #e48aa5; color: var(--ink); }

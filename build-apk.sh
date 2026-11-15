@@ -2,7 +2,7 @@
 # =====================================================================
 # Duckling's Journey - 안드로이드 빌드
 # 사용법 (Git Bash):
-#   bash build-apk.sh            → 테스트용 디버그 APK      dist/DucklingsJourney.apk
+#   bash build-apk.sh            → 테스트용 디버그 APK      dist/DucklingsJourney.apk  (모든 레벨·레이스가 열려 있음)
 #   bash build-apk.sh release    → 플레이 스토어용 서명 AAB  dist/DucklingsJourney.aab
 #     버전 올리기:  VERSION_CODE=2 VERSION_NAME=1.1 bash build-apk.sh release
 #     (플레이 스토어에 새로 올릴 때마다 VERSION_CODE 를 1씩 올려야 함)
@@ -46,6 +46,11 @@ echo "1) 게임 파일을 앱 프로젝트로 복사"
 rm -rf "$APP/www" && mkdir -p "$APP/www"
 cp "$SRC/index.html" "$APP/www/"
 cp -r "$SRC/css" "$SRC/js" "$SRC/fonts" "$APP/www/"
+if [ "$MODE" != "release" ]; then   # 🧪 테스트용 APK 에만: 모든 레벨·레이스가 처음부터 열려 있음 (스토어용 AAB 에는 안 들어감)
+  echo 'window.DUCK_TEST_BUILD = true;   // build-apk.sh 가 테스트 APK 에만 넣는 파일' > "$APP/www/js/test-build.js"
+  sed -i 's#<script src="js/i18n.js"></script>#<script src="js/test-build.js"></script><script src="js/i18n.js"></script>#' "$APP/www/index.html"
+  echo "   (테스트 APK: 모든 레벨·레이스 열림)"
+fi
 
 cd "$APP"
 if [ ! -d android ]; then
@@ -112,6 +117,43 @@ public class KeepAwakePlugin extends Plugin {
     }
 }
 EOF
+# 📳 진동: 작은 네이티브 플러그인 (JS 에서 Capacitor.Plugins.Buzz.vibrate({ ms, amp })). 천적에게 맞을 때·점프 착지 때
+cat > "$JAVA/BuzzPlugin.java" <<'EOF'
+package com.ducksway.ducklingsjourney;
+
+import android.content.Context;
+import android.os.Build;
+import android.os.VibrationEffect;
+import android.os.Vibrator;
+import android.os.VibratorManager;
+import com.getcapacitor.Plugin;
+import com.getcapacitor.PluginCall;
+import com.getcapacitor.PluginMethod;
+import com.getcapacitor.annotation.CapacitorPlugin;
+
+@CapacitorPlugin(name = "Buzz")
+public class BuzzPlugin extends Plugin {
+    @PluginMethod
+    public void vibrate(PluginCall call) {
+        int ms = Math.max(1, Math.min(1000, call.getInt("ms", 30)));
+        int amp = call.getInt("amp", -1);
+        try {
+            Vibrator v;
+            if (Build.VERSION.SDK_INT >= 31) {
+                VibratorManager vm = (VibratorManager) getContext().getSystemService(Context.VIBRATOR_MANAGER_SERVICE);
+                v = vm != null ? vm.getDefaultVibrator() : null;
+            } else {
+                v = (Vibrator) getContext().getSystemService(Context.VIBRATOR_SERVICE);
+            }
+            if (v != null && v.hasVibrator()) {
+                if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createOneShot(ms, amp > 0 ? Math.min(255, amp) : VibrationEffect.DEFAULT_AMPLITUDE));
+                else v.vibrate(ms);
+            }
+        } catch (Exception e) { }
+        call.resolve();
+    }
+}
+EOF
 cat > "$JAVA/MainActivity.java" <<'EOF'
 package com.ducksway.ducklingsjourney;
 
@@ -122,12 +164,15 @@ public class MainActivity extends BridgeActivity {
     @Override
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(KeepAwakePlugin.class);
+        registerPlugin(BuzzPlugin.class);
         super.onCreate(savedInstanceState);
     }
 }
 EOF
 # 🔒 완전 오프라인 게임이라 인터넷 권한은 뺌
 sed -i '/android.permission.INTERNET/d' "$MAN"
+# 📳 진동 권한 (위험 권한 아님: 설치할 때 따로 묻지 않음)
+grep -q 'android.permission.VIBRATE' "$MAN" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' "$MAN"
 
 # 🔏 출시용 서명 설정 (keystore.properties 가 있을 때만 적용, 한 번만 추가)
 GR="$APP/android/app/build.gradle"

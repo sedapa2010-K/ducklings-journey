@@ -81,6 +81,22 @@ const Sfx = (() => {
     noise(t + 0.02, 0.45, 900, 0.6, 0.35, 'lowpass');
   }
 
+  function balloon(k = 0) { // 🎈 풍선을 건드림: 뿅! 하고 위로 올라가는 소리 (k = 몇 번째인지 → 점점 높게)
+    if (!ctx) return;
+    const t = ctx.currentTime, b = 1 + k * 0.06;
+    const o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(420 * b, t); o.frequency.exponentialRampToValueAtTime(1500 * b, t + 0.28);
+    const g = ctx.createGain(); env(g, t, 0.005, 0.35, 0.3);
+    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.35);
+    tone(1320 * b, t + 0.12, 0.18, 'triangle', 0.12);
+  }
+  function gate() { // 🚪 출구가 열림: 덜컹 + 반짝 화음
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    noise(t, 0.35, 260, 0.8, 0.4, 'lowpass');
+    [523, 659, 784, 1047].forEach((f, i) => tone(f, t + 0.15 + i * 0.09, 0.3, 'triangle', 0.2));
+  }
+
   function tone(freq, t, dur, type = 'triangle', peak = 0.3, bus = sfxBus) {
     const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
     const g = ctx.createGain(); env(g, t, 0.01, peak, dur);
@@ -250,6 +266,19 @@ const Sfx = (() => {
       const bg = ctx.createGain(); env(bg, t0, 0.005, 0.07, 0.06); b.connect(bg); bg.connect(sfxBus); b.start(t0); b.stop(t0 + 0.09);
     }
   }
+  function pinch() { // 🦀 꽃게 집게: 찰칵찰칵 (높은 가위 소리 두 번)
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const dt of [0, 0.11]) {
+      const o = ctx.createOscillator(); o.type = 'square';
+      o.frequency.setValueAtTime(2600, t + dt); o.frequency.exponentialRampToValueAtTime(700, t + dt + 0.04);
+      const g = ctx.createGain(); env(g, t + dt, 0.002, 0.16, 0.05);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 2400; f.Q.value = 2;
+      o.connect(f); f.connect(g); g.connect(sfxBus); o.start(t + dt); o.stop(t + dt + 0.07);
+      noise(t + dt, 0.025, 4200, 3, 0.07);
+    }
+  }
+
   function chomp() { // 🐊 튀어올라 덥석: 촤악(물) + 딱!(턱) + 쿵
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -556,6 +585,6 @@ const Sfx = (() => {
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
-  return { init, setSong, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, beep, bgmStart, bgmStop,
+  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, beep, bgmStart, bgmStop,
            setMuted, isMuted: () => muted, setMusic, isMusicOn: () => musicOn, suspend, resume };
 })();

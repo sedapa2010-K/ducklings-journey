@@ -29,6 +29,7 @@
   </div>
   <div id="hudTime">0.0</div>
   <div id="hudBabies" class="hidden">🐥 0/3</div>
+  <div id="hudBalloons" class="hidden">🎈 0/8</div>   <!-- 🎈 풍선 공터 안에서만: 날려 보낸 풍선 수 -->
   <div id="hudHearts"></div>
   <div id="hudCoins">🪙 0</div>
   <div id="hudShield" class="hidden">🛡️ 5</div>
@@ -54,9 +55,10 @@
     </h1>
     <button id="btnStart" class="big-btn" data-i18n="start">START</button>
     <!-- 메인 화면 테마: 시스템(실제 시각에 따라) / 낮 / 노을 / 밤 -->
-    <div id="themeTest" class="theme-test"><button data-t="" data-i18n="thSystem">⚙️ 시스템</button><button data-t="day" data-i18n="thDay">☀️ 낮</button><button data-t="sunset" data-i18n="thSunset">🌅 노을</button><button data-t="night" data-i18n="thNight">🌙 밤</button></div>
+    <div id="themeTest" class="theme-test"><button data-t="" data-i18n="thSystem">🕒 시스템</button><button data-t="day" data-i18n="thDay">☀️ 낮</button><button data-t="sunset" data-i18n="thSunset">🌅 노을</button><button data-t="night" data-i18n="thNight">🌙 밤</button></div>
   </div>
   <button id="btnMute" class="icon-btn corner-btn" data-i18n-aria="sound" aria-label="소리">🔊</button>
+  <button id="btnSettings" class="icon-btn corner-btn corner-left" data-i18n-aria="settings" aria-label="설정">⚙️</button>
 </section>
 
 <!-- 레벨 선택 -->
@@ -117,11 +119,20 @@
   </div>
 </section>
 
+<!-- ⚙️ 설정 (첫 화면 · 일시정지 메뉴에서 열림): 언어 · 효과음 · 음악 · 조작 · 개인정보처리방침 · 오픈소스 라이선스 -->
+<section id="settings" class="screen hidden">
+  <div class="panel popup-panel settings-panel">
+    <h2 id="setTitle"></h2>
+    <div id="setBody"></div>
+    <button id="btnSetClose" class="ghost-btn"></button>
+  </div>
+</section>
 <div id="rotateNote" class="hidden enabled" data-i18n="rotate">📱 세로 모드로 즐겨 주세요</div>
 </div>
 
 <script src="js/vendor/three.min.js"></script>   <!-- 앱에서 인터넷 없이도 되게 직접 포함 (three.js r128) -->
 <script src="js/i18n.js"></script>
+<script src="js/licenses.js"></script>
 <script src="js/levels.js"></script>
 <script src="js/audio.js"></script>
 <script src="js/game.js"></script>
