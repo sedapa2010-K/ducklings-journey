@@ -74,7 +74,7 @@ const sun = new THREE.DirectionalLight(0xfff4e0, 0.75);
 sun.castShadow = true;
 sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -24, right: 24, top: 24, bottom: -24, near: 1, far: 160 });   // 높은 레벨의 깊은 호수까지
-sun.shadow.bias = -0.002;
+sun.shadow.bias = -0.0004;   // 그림자 깊이 범위가 160이라 -0.002면 0.3칸쯤 밀려서 나무 밑동 그림자가 지워졌음 → 줄여서 그림자가 밑동부터 이어짐
 sun.shadow.normalBias = 0.03;
 scene.add(sun, sun.target);
 
@@ -400,7 +400,7 @@ const cloudMat = new THREE.MeshToonMaterial({ color: 0xffffff, gradientMap: grad
 // ---------- 배경 테마: 5의 배수 레벨 = 밤, 그 바로 앞 레벨 = 노을, 나머지 = 낮 ----------
 const THEMES = {
   day:    { bg: SKY,      fog: [55, 150], hemi: [0xffffff, 0xb8d8c0, 0.75], sun: [0xfff4e0, 0.75], sunOff: [8, 20, 6],  lake: 0x4f8fd6, cloud: 0xffffff, glow: 0 },
-  sunset: { bg: 0xf59a7a, fog: [30, 110], hemi: [0xffe6d2, 0x6f78c8, 0.7], sun: [0xffb784, 0.75], sunOff: [16, 8, 3], lake: 0x5b5fb0, cloud: 0xffb7a8, glow: 0 },
+  sunset: { bg: 0xf59a7a, fog: [30, 110], hemi: [0xffe6d2, 0x6f78c8, 0.7], sun: [0xffb784, 0.75], sunOff: [11, 15, 3], lake: 0x5b5fb0, cloud: 0xffb7a8, glow: 0 },
   night:  { bg: 0x18213f, fog: [25, 95],  hemi: [0x8090e0, 0x303a66, 0.55], sun: [0xb8c4ff, 0.5],  sunOff: [-6, 18, 4], lake: 0x1d3566, cloud: 0x5a6496, glow: 1.1 },
 };
 const themeFor = n => (n % 5 === 0 ? 'night' : n % 5 === 4 ? 'sunset' : 'day');
@@ -1578,9 +1578,10 @@ function buildLevelWorld(def) {
           pm.position.set(q.x + q.nx * o, q.y + WALL_H - 0.3 + 0.375, q.z + q.nz * o); pm.castShadow = true; add(pm);
         }
       }
-      for (let i = 0; i < e - 6; i += 28) {   // 받침 기둥
+      const backPillarGeo = new THREE.CylinderGeometry(0.55, 0.75, 1, 10);
+      for (let i = 0; i < e - 6; i += 42) {   // 받침 기둥 (간격 42: 2/3로 줄임)
         const q = back[i], h = q.y - BASE_D - LAKE_Y;
-        const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.75, 1, 10), toon(0xcdbda3)); pl.scale.y = h; pl.position.set(q.x, LAKE_Y + h / 2, q.z); add(pl);
+        const pl = new THREE.Mesh(backPillarGeo, toon(0xcdbda3)); pl.scale.y = h; pl.position.set(q.x, LAKE_Y + h / 2, q.z); add(pl);
       }
     }
   }
@@ -1662,15 +1663,20 @@ function buildLevelWorld(def) {
     const moss = new THREE.Mesh(new THREE.TorusGeometry(r * 0.98, 0.06, 6, 22), toon(0x7cc46a)); moss.rotation.x = Math.PI / 2; moss.position.set(x, sm.y - 0.08, z); add(moss);
   }
   // 아치 다리 기둥 (아래로 다른 물길이 지나가는 곳은 비움: 나선 슬라이드)
-  const pillarGeo = new THREE.CylinderGeometry(0.55, 0.75, 1, 10);
-  for (let i = 10; i < N - 10; i += 28) {
+  // 간격 42 (예전 28 → 2/3로 줄임) · 기둥 전부를 InstancedMesh 하나로 그려서 그리기 호출 1번
+  const pillarGeo = new THREE.CylinderGeometry(0.55, 0.75, 1, 10), pillarAt = [];
+  for (let i = 10; i < N - 10; i += 42) {
     const s = samples[i];
     if (s.gap || s.ramp || s.stone || s.rail || s.arena || s.boom || s.fun) continue;   // (🎈 공터 기둥은 buildArena 에서 · 🪃 부메랑 벽은 따로)
     if (samples.some(q => q.y < s.y - 1.5 && (q.x - s.x) ** 2 + (q.z - s.z) ** 2 < (s.w + q.w + 1) ** 2)) continue;
     const h = s.y - BASE_D - LAKE_Y;
-    const p = new THREE.Mesh(pillarGeo, toon(0xcdbda3));
-    p.scale.y = h; p.position.set(s.x, LAKE_Y + h / 2, s.z);
-    p.castShadow = true; add(p);
+    if (h > 0.05) pillarAt.push([s.x, LAKE_Y + h / 2, s.z, h]);
+  }
+  if (pillarAt.length) {
+    const im = new THREE.InstancedMesh(pillarGeo, toon(0xcdbda3), pillarAt.length), m4 = new THREE.Matrix4();
+    pillarAt.forEach(([x, y, z, h], k) => im.setMatrixAt(k, m4.makeScale(1, h, 1).setPosition(x, y, z)));
+    im.frustumCulled = false;   // (r128 InstancedMesh 는 원본 지오메트리 크기로 잘라내서, 끄지 않으면 기둥이 사라질 수 있음)
+    add(im);
   }
 
   // 도착지: 연못 + 잔디 섬 + 오리 가족
@@ -2238,6 +2244,7 @@ function buildLevelWorld(def) {
     }
     for (const [a, b] of runs(samples, 'gap')) {   // 💫 점프 중 통과하는 큰 링 (가운데쯤, 좌우로 조금 비켜서)
       const top = samples[a - 1], m = samples[(a + b) >> 1], lat = (rng() * 2 - 1) * Math.min(1.1, m.w - 1.6);
+      if (m.cliff) continue;   // ⛰️ 절벽엔 링 없음 (위로 뛰지 않고 바로 떨어져서 링을 먹기 어려웠음). rng 는 위에서 이미 뽑아서 다른 배치는 그대로
       const cx = m.x + m.nx * lat, cz = m.z + m.nz * lat, cy = top.y + (COINR || WAVR ? 0.2 : 0.75);   // 코인 레이스는 낮게 날아서
       const g = new THREE.Group(); g.position.set(cx, cy, cz); g.rotation.y = Math.atan2(-m.tx, -m.tz);
       const tor = new THREE.Mesh(new THREE.TorusGeometry(1.15, 0.11, 10, 36), new THREE.MeshBasicMaterial({ color: 0xffd23f }));
@@ -2403,7 +2410,7 @@ function buildLevelWorld(def) {
   const addCoin = (k, off) => {
     const q = samples[k], m = new THREE.Mesh(coinGeo, coinMat), x = q.x + q.nx * off, z = q.z + q.nz * off;
     const cy = q.y + (q.bank || 0) * off;
-    const ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.2, 1.2, 1.9); m.add(ol);   // 짙은 갈색 테두리: 물 위에서도 또렷하게
+    const ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.1, 1.1, 1.45); m.add(ol);   // 짙은 갈색 테두리: 물 위에서도 또렷하게
     m.position.set(x, cy + 0.42, z); m.castShadow = true; group.add(m);
     coins.push({ m, x, y: cy, z, idx: k, lat: off, taken: false });
   };
@@ -2584,7 +2591,7 @@ function buildLevelWorld(def) {
         const lat = laneOf(s, side), t = new THREE.Mesh(tieGeo, wood);
         t.scale.set(CART_GAUGE * 2 + 0.36, 0.08, 0.16); t.position.set(s.x + s.nx * lat, s.y + RY - 0.11, s.z + s.nz * lat); t.rotation.y = yaw; add(t);
       }
-      if ((i - a) % (COINR ? 40 : 20) === 0) {   // 나무 받침 다리 (호수 쪽 아래로, 듬성듬성). 코인 레이스는 아주 높아서 다리가 길어 반만
+      if ((i - a) % (COINR ? 60 : 30) === 0) {   // 나무 받침 다리 (호수 쪽 아래로, 듬성듬성 · 예전 20/40 → 2/3로 줄임). 코인 레이스는 아주 높아서 다리가 길어 반만
         for (const side of s.rlane > 0.05 ? [1, -1] : [1]) for (const g of [-1, 1]) {
           const lat = laneOf(s, side) + g * (CART_GAUGE + 0.12), h = s.y - BASE_D - LAKE_Y + 0.6;
           if (h < 0.5) continue;
@@ -2629,7 +2636,7 @@ function buildLevelWorld(def) {
     // 🪙 코인 레일: 갈림 구간 내내 코인 줄 / ⚡ 빠른 레일: 화살표
     for (let i = sp + 8; i < ep - 6; i += 14) {   // 코인은 예전의 2/3
       const s = samples[i], lat = laneOf(s, coinSide), m = new THREE.Mesh(coinGeo, coinMat), x = s.x + s.nx * lat, z = s.z + s.nz * lat;
-      const ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.2, 1.2, 1.9); m.add(ol);
+      const ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.1, 1.1, 1.45); m.add(ol);
       m.position.set(x, s.y + 1.05, z); m.castShadow = true; group.add(m);
       coins.push({ m, x, y: s.y + 0.6, z, idx: i, taken: false });
     }
@@ -2673,7 +2680,7 @@ function buildLevelWorld(def) {
     const center = tg.children[TG_BANDS.length - 1]; tg.userData.center = center;
     // 색 띠마다 바깥 테두리를 진한 선으로 (파랑·빨강·노랑 경계가 물 위에서도 또렷하게). 가운데 테두리는 가운데와 함께 콩닥
     TG_BANDS.forEach(([r], k) => {
-      const ln = new THREE.Mesh(new THREE.RingGeometry(r - 0.07, r + 0.02, 48), new THREE.MeshBasicMaterial({ color: 0x5a4632, transparent: true, opacity: 0.95, depthWrite: false }));
+      const ln = new THREE.Mesh(new THREE.RingGeometry(r - 0.04, r + 0.01, 48), new THREE.MeshBasicMaterial({ color: 0x5a4632, transparent: true, opacity: 0.55, depthWrite: false }));   // (덜 진하게: 두께 0.09 → 0.05 · 불투명도 0.95 → 0.55)
       ln.renderOrder = 7;   // 반투명 과녁 띠보다 나중에 그려야 테두리가 위에 보임
       if (k === TG_BANDS.length - 1) { ln.position.z = 0.002; center.add(ln); } else { ln.position.z = 0.012; tg.add(ln); }
     });
@@ -2925,7 +2932,7 @@ function buildLevelWorld(def) {
     } else buildRockWave(add, B, E, O, prof, P3, lo, hi, biome.id);   // 🌊🪨 일반 레벨: 레벨 지형에 맞춘 자연 바위 파도 벽 + 흘러내리는 물
     // 🪙 벽 위 코인: 가운데 줄 높이 2.4 · 3.6 · 4.4 (빨리 들어가 높이 올라가야 위쪽 코인까지 먹음)
     for (const hh of [2.4, 3.6, 4.4]) {
-      const p = boomPose(B, 0.5, hh, 0), m = new THREE.Mesh(coinGeo, coinMat), ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.2, 1.2, 1.9); m.add(ol);
+      const p = boomPose(B, 0.5, hh, 0), m = new THREE.Mesh(coinGeo, coinMat), ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.1, 1.1, 1.45); m.add(ol);
       m.position.set(p.x - B.tx * 0.35, p.y + 0.42, p.z - B.tz * 0.35); group.add(m);
       coins.push({ m, x: p.x, y: p.y, z: p.z, idx: a, lat: undefined, taken: false, boom: true });
     }
@@ -3077,10 +3084,10 @@ function balloonSway(g, ph) {
 }
 function makeBalloon(col) {
   const g = new THREE.Group(), mat = toon(col);
-  addOutlined(g, sphMid, mat, V(0, 1.5, 0), V(0.38, 0.46, 0.38), true, 0.05);   // 끈이 잘 보이게 높이 떠 있음
+  addOutlined(g, sphMid, mat, V(0, 1.5, 0), V(0.38, 0.46, 0.38), true, 0.025);   // (윤곽선 얇게 0.05 → 0.025) 끈이 잘 보이게 높이 떠 있음
   const shine = new THREE.Mesh(sphLow, new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.7 })); shine.scale.set(0.07, 0.11, 0.05); shine.position.set(-0.13, 1.65, 0.3); g.add(shine);
   const knot = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.1, 8), mat); knot.position.y = 1.02; knot.rotation.x = Math.PI; g.add(knot);
-  addOutlined(g, new THREE.CylinderGeometry(1, 1, 1, 6), toon(0x98a4b4), V(0, 0.52, 0), V(0.022, 0.98, 0.022), true, 0.018);   // 끈: 회색 + 짙은 윤곽 (하얀 끈은 물 위에서 잘 안 보였음)
+  addOutlined(g, new THREE.CylinderGeometry(1, 1, 1, 6), toon(0x98a4b4), V(0, 0.52, 0), V(0.022, 0.98, 0.022), true, 0.012);   // 끈: 회색 + 짙은 윤곽 (하얀 끈은 물 위에서 잘 안 보였음)
   const buoy = new THREE.Mesh(sphLow, toon(0xffffff)); buoy.scale.set(0.11, 0.06, 0.11); buoy.position.y = 0.03; g.add(buoy);
   g.scale.setScalar(BALLOON_S);
   return { g, buoy };
@@ -3220,7 +3227,7 @@ function buildArena(def, samples, group, theme, deep, levelNo) {
       if (deg === 1) ends.push([rr, c]);
     }
     for (const [rr, c] of ends.filter((_, k) => k % 2 === 0).slice(0, 6)) {   // 큰 미로라 막다른 길이 많아서 하나 걸러 (최대 6개)
-      const m = new THREE.Mesh(coinGeo, coinMat), ol = new THREE.Mesh(coinGeo, olMat); ol.scale.set(1.2, 1.2, 1.9); m.add(ol);
+      const m = new THREE.Mesh(coinGeo, coinMat), ol = new THREE.Mesh(coinGeo, olMat); ol.scale.set(1.1, 1.1, 1.45); m.add(ol);
       const u = (rr + 0.5) * C, v = vOf(c); m.position.set(A.LX(v), 0.6, A.LZ(u)); g.add(m);
       A.coins.push({ m, u, v, taken: false });
     }
@@ -4006,7 +4013,7 @@ function shopCam() {   // 집과 연못 둘레를 천천히 돌며 보여 줌
 
 function makePine(x, y, z, s, snowy) {
   const t = new THREE.Group();
-  const trunk = new THREE.Mesh(decoGeo.cyl, toon(0x8a5a35)); trunk.scale.set(0.16, 0.7, 0.16); trunk.position.y = 0.35; t.add(trunk);
+  const trunk = new THREE.Mesh(decoGeo.cyl, toon(0x8a5a35)); trunk.scale.set(0.16, 0.7, 0.16); trunk.position.y = 0.35; trunk.castShadow = true; t.add(trunk);
   const k0 = Math.floor(Math.abs(x * 5 + z * 11)) % 4;   // 단풍철엔 넷 중 셋은 붉고 노랗게 (하나는 늘 푸른 소나무)
   const greens = snowy ? [0x4f8f6a, 0x5a9e76, 0x67ad83] : autumn && k0 < 3 ? AUTUMN[k0] : [0x2f8a4c, 0x3a9c58, 0x4aae66];
   for (let k = 0; k < 3; k++) {
@@ -4105,7 +4112,7 @@ const AUTUMN = [[0xe8603c, 0xf08a3e, 0xd9482f], [0xf2b33d, 0xf5c84f, 0xe89a2c], 
 function makeTree(x, y, z, s) {
   const t = new THREE.Group();
   const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 1.2, 7), toon(0xb07a4a));
-  trunk.position.y = 0.6; t.add(trunk);
+  trunk.position.y = 0.6; trunk.castShadow = true; t.add(trunk);   // 줄기도 그림자 → 그림자가 나무 밑동부터 이어짐
   const cols = autumn ? AUTUMN[Math.floor(Math.abs(x * 7 + z * 13)) % 3] : [0x7fd17a, 0x92dc84, 0x6cc46d];
   for (let k = 0; k < 3; k++) {
     const b = new THREE.Mesh(sphLow, toon(cols[k]));
@@ -5970,6 +5977,8 @@ function missionsFor(n, W) {
     // 💗 한 번도 안 떨어지기 · 보통 난이도 레벨 30~44는 2번 이하, 45~는 3번 이하로 떨어지기 (코스가 길어서)
     n >= 30 && !isHard() ? { id: 'falls', v: n >= 45 ? 3 : 2 } : { id: 'nofall' },
   ];
+  // 떨어질 곳(난간 없는 물가·점프 틈)이 하나도 없는 코스(레벨 1)는 '안 떨어지기'가 말이 안 되니 코인 미션으로
+  if (!W.samples.some(s => !s.wl || !s.wr || s.gap)) list[1] = W.coins.length ? { id: 'coins', v: Math.round(W.coins.length * 0.7) } : { id: 'bumps', v: 3 };
   const extra = [];                                  // 세 번째 미션은 레벨에 있는 것 중에서
   if (W.babies.length) extra.push({ id: 'babies', v: Math.ceil(W.babies.length * 0.7) });
   else {
