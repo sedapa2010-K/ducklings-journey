@@ -311,6 +311,122 @@ const Sfx = (() => {
   }
 
   function click() { if (ctx) tone(880, ctx.currentTime, 0.06, 'sine', 0.15); }
+  function stretch(k = 0) { // 🎯 새총 고무줄 당기는 소리: 팽팽할수록 높게 끼익
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    tone(180 + k * 420, t, 0.08, 'sawtooth', 0.05); tone(360 + k * 840, t, 0.06, 'triangle', 0.06);
+  }
+  function boing() { // 🌸 꽃 트램펄린: 통~ (낮은 음에서 높이 휙)
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(); o.type = 'sine';
+    o.frequency.setValueAtTime(180, t); o.frequency.exponentialRampToValueAtTime(720, t + 0.22);
+    const g = ctx.createGain(); env(g, t, 0.01, 0.35, 0.3);
+    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.4);
+  }
+  function rumble() { // ⛰️ 바위가 굴러 나옴: 우르르
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let k = 0; k < 5; k++) noise(t + k * 0.09, 0.14, 120 + k * 15, 1.4, 0.2, 'lowpass');
+  }
+  // 👹 보스 등장: 쾅! (아주 낮은 울림 + 금속 부딪힘 + 쏴아)
+  function bossSting() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [f0, f1, pk, ty] of [[55, 32, 0.9, 'sine'], [110, 55, 0.35, 'sawtooth'], [165, 82, 0.2, 'sawtooth']]) {
+      const o = ctx.createOscillator(); o.type = ty; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + 1.4);
+      const g = ctx.createGain(); env(g, t, 0.01, pk, 1.5); const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 900;
+      o.connect(fl); fl.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 1.7);
+    }
+    noise(t, 0.6, 180, 0.8, 0.5, 'lowpass'); noise(t, 1.2, 5000, 0.5, 0.18, 'highpass');
+  }
+  // 🐟🐊 으르렁: 낮게 떨리는 톱니파 + 거친 숨소리
+  function growl(k = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime, o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(95 * k, t); o.frequency.linearRampToValueAtTime(62 * k, t + 1.1);
+    lfo.frequency.value = 23; lg.gain.value = 18; lfo.connect(lg); lg.connect(o.frequency);
+    const fl = ctx.createBiquadFilter(); fl.type = 'lowpass'; fl.frequency.value = 520; fl.Q.value = 3;
+    const g = ctx.createGain(); env(g, t, 0.08, 0.55, 1.2);
+    o.connect(fl); fl.connect(g); g.connect(sfxBus); o.start(t); lfo.start(t); o.stop(t + 1.4); lfo.stop(t + 1.4);
+    noise(t, 1.0, 260, 1.5, 0.3, 'lowpass');
+  }
+  // 🦅 대왕 독수리: 거칠고 긴 비명 (내려가는 톱니파 + 빠른 떨림 + 바람 소리)
+  function screech() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [d, pk] of [[0, 0.32], [7, 0.2]]) {
+      const o = ctx.createOscillator(), lfo = ctx.createOscillator(), lg = ctx.createGain();
+      o.type = 'sawtooth'; o.detune.value = d * 10; o.frequency.setValueAtTime(1500, t); o.frequency.exponentialRampToValueAtTime(980, t + 0.25); o.frequency.exponentialRampToValueAtTime(520, t + 1.1);
+      lfo.frequency.value = 34; lg.gain.value = 70; lfo.connect(lg); lg.connect(o.frequency);
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 1300; bp.Q.value = 1.4;
+      const g = ctx.createGain(); env(g, t, 0.02, pk, 1.15);
+      o.connect(bp); bp.connect(g); g.connect(sfxBus); o.start(t); lfo.start(t); o.stop(t + 1.3); lfo.stop(t + 1.3);
+    }
+    noise(t, 0.9, 2600, 0.8, 0.14, 'bandpass');
+  }
+  // 🪷 연꽃이 핌: 맑은 종소리 화음 (피울수록 조금씩 높아짐)
+  function bloom(i = 0) {
+    if (!ctx) return;
+    const t = ctx.currentTime, b = 660 * Math.pow(2, (i % 8) / 12);
+    [1, 1.26, 1.5, 2].forEach((m, k) => tone(b * m, t + k * 0.05, 0.5, 'sine', 0.12 - k * 0.02));
+    tone(b * 3, t + 0.2, 0.3, 'sine', 0.03);
+  }
+  // 🦅 매 울음: 깍-깍-깍 날카롭게 끊어 울다가 길게 끼이이익
+  function hawkCry() {
+    if (!ctx) return;
+    const t0 = ctx.currentTime;
+    const call = (t, f0, f1, dur, pk, vib) => {
+      const o = ctx.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+      let lfo = null; if (vib) { lfo = ctx.createOscillator(); const lg = ctx.createGain(); lfo.frequency.value = vib; lg.gain.value = 60; lfo.connect(lg); lg.connect(o.frequency); lfo.start(t); lfo.stop(t + dur + 0.05); }
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2300; bp.Q.value = 2.2;
+      const g = ctx.createGain(); env(g, t, 0.006, pk, dur);
+      o.connect(bp); bp.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + dur + 0.05);
+    };
+    for (let k = 0; k < 3; k++) call(t0 + k * 0.13, 2600, 1900, 0.08, 0.32, 0);   // 깍 깍 깍
+    call(t0 + 0.42, 2900, 1500, 0.85, 0.36, 13); call(t0 + 0.42, 2905, 1510, 0.85, 0.18, 17);   // 끼이이익~
+    noise(t0 + 0.42, 0.7, 3200, 1, 0.1, 'bandpass');
+  }
+  // 🌊🪨❄️ 우르릉 굉음: 점점 커지는 낮은 울림
+  function roar() {
+    if (!ctx) return;
+    const t = ctx.currentTime, s2 = ctx.createBufferSource(); s2.buffer = noiseBuf; s2.loop = true;
+    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.setValueAtTime(150, t); f.frequency.exponentialRampToValueAtTime(700, t + 0.8); f.frequency.exponentialRampToValueAtTime(160, t + 1.8);
+    const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.7, t + 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + 1.9);
+    s2.connect(f); f.connect(g); g.connect(sfxBus); s2.start(t); s2.stop(t + 2);
+    const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.value = 42; const g2 = ctx.createGain(); env(g2, t, 0.3, 0.5, 1.6); o.connect(g2); g2.connect(sfxBus); o.start(t); o.stop(t + 2);
+  }
+  // 💓 쿵쿵 (보스가 가까울 때)
+  function heartbeat(k = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [d, pk] of [[0, 0.55], [0.16, 0.4]]) { const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(70, t + d); o.frequency.exponentialRampToValueAtTime(38, t + d + 0.12); const g = ctx.createGain(); env(g, t + d, 0.005, pk * k, 0.16); o.connect(g); g.connect(sfxBus); o.start(t + d); o.stop(t + d + 0.2); }
+  }
+  // 🪨💦 돌이 물에 떨어짐: 낮은 '쿵' + 물속 공기 방울이 내는 '꿀렁'(위로 올라가는 음) + 부드러운 '쏴아'
+  //    (예전엔 끝에 고음 물방울 잡음을 넣어서 폭죽처럼 '탁탁' 들렸음 → 뺌)
+  function kerplunk() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const sweep = (t0, f0, f1, dur, pk, atk) => {   // 사인파 미끄러짐 (a: 부드럽게 시작)
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(f0, t0); o.frequency.exponentialRampToValueAtTime(f1, t0 + dur * 0.6);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(pk, t0 + atk); g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      o.connect(g); g.connect(sfxBus); o.start(t0); o.stop(t0 + dur + 0.05);
+    };
+    sweep(t, 95, 52, 0.22, 0.42, 0.006);           // 쿵 (돌이 물을 때림)
+    sweep(t + 0.035, 150, 330, 0.2, 0.3, 0.01);    // 꿀렁 (큰 공기 방울)
+    sweep(t + 0.16, 260, 470, 0.12, 0.08, 0.008);  // 작은 꿀렁
+    const s2 = ctx.createBufferSource(); s2.buffer = noiseBuf;   // 쏴아 (낮고 부드러운 물소리)
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.Q.value = 0.5; lp.frequency.setValueAtTime(1500, t); lp.frequency.exponentialRampToValueAtTime(300, t + 0.5);
+    const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(0.28, t + 0.03); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
+    s2.connect(lp); lp.connect(g2); g2.connect(sfxBus); s2.start(t); s2.stop(t + 0.58);
+  }
+  function twang() { // 🎯 새총 놓을 때: 띠용~ (높은 음에서 뚝 떨어짐)
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    const o = ctx.createOscillator(); o.type = 'triangle';
+    o.frequency.setValueAtTime(700, t); o.frequency.exponentialRampToValueAtTime(140, t + 0.35);
+    const g = ctx.createGain(); env(g, t, 0.01, 0.3, 0.4);
+    o.connect(g); g.connect(sfxBus); o.start(t); o.stop(t + 0.5);
+  }
   function beep(high) { if (ctx) tone(high ? 1046.5 : 659.25, ctx.currentTime, 0.15, 'triangle', 0.22); }
 
   // =====================================================================
@@ -412,6 +528,8 @@ const Sfx = (() => {
   // ---- 곡 데이터 ----
   const R = -1;   // 쉼표
   const SONGS = {
+    // 👹 보스전: 빠르고 어두운 D단조 (Dm-B♭-Gm-A) · 말 달리는 베이스 · 끊어 치는 현악 · 묵직한 드럼 · 긴 금관 멜로디
+    boss: { step: 0.125, rev: 0.4, dly: 3, fb: 0.18 },
     // ☀️ 낮: 처음 만든 곡 그대로 (playDayClassic). 박자만 여기서 씀
     day: { step: 0.19, rev: 0.55, dly: 3, fb: 0.25 },
     // 🌅 석양: 느긋하고 따뜻한 보사노바 (Fmaj7-Em7-Dm7-Cmaj7 / 브릿지 Bbmaj7-Am7-Gm7-C7)
@@ -539,8 +657,32 @@ const Sfx = (() => {
     if (m !== R) { box(st(m + 12), t + hum(), 0.17 * vel()); if (sec.oct) box(st(m + 24), t + 0.012, 0.04); }
   }
 
+  // ---- 👹 보스 ----
+  const B_ROOTS = [2, -2, -5, -3], B_CH = [[2, 5, 9], [-2, 2, 5], [-5, -2, 2], [-3, 1, 4]];
+  const B_MEL = (() => {   // 64스텝(4마디) 금관 멜로디: [시작 스텝, 음, 길이]
+    const m = new Array(64).fill(R);
+    for (const [at, n, L] of [[0, 14, 8], [8, 17, 4], [12, 16, 4], [16, 14, 8], [24, 12, 4], [28, 10, 4], [32, 10, 6], [38, 12, 2], [40, 14, 8], [48, 13, 8], [56, 16, 4], [60, 13, 4]]) { m[at] = [n, L]; }
+    return m;
+  })();
+  function playBoss(t) {
+    const sp = SONGS.boss.step, i = step % 64, bar = i >> 4, beat = i % 16, r = B_ROOTS[bar], ch = B_CH[bar], phrase = Math.floor(step / 64);
+    if (beat % 4 === 0 || beat === 10 || beat === 14) kickC(t);
+    if (beat === 4 || beat === 12) { snareC(t); noise(t, 0.18, 900, 0.6, 0.18, 'bandpass', musicBus); }
+    hatC(t, beat % 4 === 2);
+    if (i >= 60) { const f = st(r - 12 - (i - 60) * 3); tone(f, t, 0.1, 'triangle', 0.4, musicBus); noise(t, 0.08, 1200, 1, 0.25, 'bandpass', musicBus); }   // 둥둥 탐 필인
+    const gal = [0, 0, 12, 0, 0, 12, 0, 13][beat % 8];   // 다그닥다그닥 베이스
+    voice('bass', st(r - 36 + gal), t, { parts: [['sawtooth', 1, 0, 0.7], ['square', 0.5, 0, 0.35]], a: 0.003, peak: 0.22, hold: sp * 0.45, rel: 0.06, filt: { from: 1600, to: 280, time: 0.09 } });
+    if (beat === 0 || beat === 3 || beat === 6 || (phrase % 2 && beat === 10)) for (const n of ch)   // 끊어 치는 현악 (다다-다)
+      voice('keys', st(n - 12), t, { parts: [['sawtooth', 1, -7, 0.5], ['sawtooth', 1, 7, 0.5]], a: 0.004, peak: 0.032, hold: sp * 0.7, rel: 0.09, filt: { from: 3200, to: 800, time: 0.14 } });
+    if (beat === 0) voice('pad', st(r - 24), t, { parts: [['sawtooth', 1, -5, 0.5], ['sawtooth', 0.5, 5, 0.5]], a: 0.25, peak: 0.022, hold: sp * 12, rel: 0.4, filt: { from: 500, to: 1400, time: sp * 14 } });   // 어둡게 깔리는 저음
+    const m = phrase % 3 === 0 ? R : B_MEL[i];
+    if (m !== R) voice('lead', st(m[0]), t, { parts: [['sawtooth', 1, -4, 0.5], ['square', 1, 4, 0.25], ['sawtooth', 0.5, 0, 0.3]], a: 0.04, peak: 0.13, hold: sp * m[1] * 0.85, rel: 0.18, vib: 9, filt: { from: 900, to: 2600, time: 0.25 } });
+    if (i === 0 && phrase % 4 === 0) noise(t, 1.4, 6000, 0.6, 0.12, 'highpass', musicBus);   // 쨍~ 심벌
+  }
+
   function playStep(t) {
     if (song === 'day') return playDayClassic(t);
+    if (song === 'boss') return playBoss(t);
     const S = SONGS[song], si = Math.floor(step / 32), pos = step % 32;
     const span = S.order.length - S.loopTo;
     const oi = si < S.order.length ? si : S.loopTo + (si - S.loopTo) % span;
@@ -557,7 +699,7 @@ const Sfx = (() => {
     mx.dl.delayTime.setTargetAtTime(S.step * S.dly, now, 0.05);
     mx.fb.gain.setTargetAtTime(S.fb, now, 0.3);
   }
-  function setSong(name) {   // 'day' | 'sunset' | 'night'
+  function setSong(name) {   // 'day' | 'sunset' | 'night' | 'boss'
     if (!SONGS[name] || name === song) return;
     song = name; step = 0;
     if (ctx) applySong();
@@ -585,6 +727,6 @@ const Sfx = (() => {
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
-  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, beep, bgmStart, bgmStop,
+  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, stretch, twang, boing, rumble, bossSting, growl, screech, hawkCry, bloom, roar, heartbeat, kerplunk, beep, bgmStart, bgmStop,
            setMuted, isMuted: () => muted, setMusic, isMusicOn: () => musicOn, suspend, resume };
 })();
