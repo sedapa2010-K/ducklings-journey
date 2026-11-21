@@ -84,6 +84,9 @@ EOF
 done
 MAN="$APP/android/app/src/main/AndroidManifest.xml"
 grep -q 'screenOrientation' "$MAN" || sed -i 's|            android:launchMode="singleTask"|            android:launchMode="singleTask"\n            android:screenOrientation="portrait"|' "$MAN"
+# 세로 고정은 '세로 화면 필수' 하드웨어 기능으로 여겨져 가로 고정 기기(크롬북·일부 태블릿)에서 설치가 막힘
+# (플레이 콘솔: '필수 하드웨어 기능 선언으로 인해 앱의 사용 가능 여부가 제한됨') → 필수 아님으로 선언
+grep -q 'android.hardware.screen.portrait' "$MAN" || sed -i 's#</manifest>#    <uses-feature android:name="android.hardware.screen.portrait" android:required="false" />\n</manifest>#' "$MAN"
 # 🇰🇷 한국어 폰에서는 홈 화면 앱 이름을 '오리의모험'으로
 mkdir -p "$RES/values-ko"
 cat > "$RES/values-ko/strings.xml" <<'EOF'
