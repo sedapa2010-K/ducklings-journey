@@ -3390,6 +3390,16 @@ function buildLevelWorld(def) {
             const c = P3(q, side * u * (top ? 1 : bulge), 0); c.y = q.y + h; c.addScaledVector(T, fz * SL.len * (top ? 1 : 1.25));
             pa.setXYZ(k, c.x, c.y, c.z);
           }
+          { // 상자를 한쪽으로 뒤집어 옮기면(왼쪽 비탈) 면이 안쪽을 보게 돼 속이 비쳐 보였음 → 윗면이 위를 보도록 감김 순서를 맞춤
+            const ix = geo.index, p0 = new THREE.Vector3(), p1 = new THREE.Vector3(), p2 = new THREE.Vector3();
+            let up = 0;
+            for (let t = 0; t < ix.count; t += 3) {
+              p0.fromBufferAttribute(pa, ix.getX(t)); p1.fromBufferAttribute(pa, ix.getX(t + 1)); p2.fromBufferAttribute(pa, ix.getX(t + 2));
+              const cy = (p0.y + p1.y + p2.y) / 3, n = p1.sub(p0).cross(p2.sub(p0));   // 면 가운데 높이 (빼기 전에 잼)
+              if (cy > q.y + SL.hIn - 0.2) up += n.y;   // 윗면(높은 곳) 면들의 법선 합
+            }
+            if (up < 0) { for (let t = 0; t < ix.count; t += 3) { const a = ix.getX(t + 1); ix.setX(t + 1, ix.getX(t + 2)); ix.setX(t + 2, a); } ix.needsUpdate = true; }
+          }
           geo.computeVertexNormals();
           const slope = new THREE.Mesh(geo, slopeMat); slope.castShadow = true; slope.receiveShadow = true; group.add(slope);
           const lip = new THREE.Mesh(new THREE.BoxGeometry(SL.len + 0.2, 0.18, 0.9), topMat);   // 꼭대기 풀 덮인 턱
