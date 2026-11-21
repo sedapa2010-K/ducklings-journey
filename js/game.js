@@ -1372,9 +1372,19 @@ function buildTinyBoomPath(add, B, E, O, P3, wMat, S) {
   const strip = (fa, fb, mat) => mesh(1, (r, u) => u ? fb(r) : fa(r), mat);
   // 면 방향(위쪽) 법선을 직접 넣음: 자동 법선은 뒤집혀서 물빛이 물길보다 어둡게 보였음 (이어지는 곳에 경계선)
   const setN = (m, C, sgn = 1) => { const nm = []; rows.forEach(r => { for (let c = 0; c <= C; c++) nm.push(sgn * B.tx * r.nf, sgn * r.nu, sgn * B.tz * r.nf); }); m.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); return m; };
-  { const g = flatUp(mesh(12, (r, u) => at(lerp(lo, hi, u), r, 0.02), wMat)); g.renderOrder = 1; g.receiveShadow = false;   // (물빛은 물길과 똑같이: 휘어 올라가도 어두워지지 않게)
-   // 물 (uv: 물길과 같은 비율로 물결 무늬가 이어지게)
-    const uv = []; let arc = 0; rows.forEach((r, i) => { if (i) arc += Math.hypot(r.f - rows[i - 1].f, r.u - rows[i - 1].u); for (let c = 0; c <= 12; c++) uv.push(c / 12 * (hi - lo) / (2 * E.w), (E.d + arc) / 4); }); g.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
+  { // 물: 물길과 똑같이 보이게 (법선은 위 · 물결 무늬는 물길마다 가운데가 밝고 가장자리가 짙은 그대로 이어짐)
+    //   예전엔 두 물길 폭을 한 장으로 늘려 무늬 밝기가 물길과 어긋나 색이 살짝 달라 보였음
+    const CW = 48, g = flatUp(mesh(CW, (r, u) => at(lerp(lo, hi, u), r, 0.02), wMat)); g.renderOrder = 1; g.receiveShadow = false;
+    const Ow = O.w, Od = S && S[B.out] ? S[B.out].d : E.d, uv = []; let arc = 0;
+    rows.forEach((r, i) => {
+      if (i) arc += Math.hypot(r.f - rows[i - 1].f, r.u - rows[i - 1].u);
+      for (let c = 0; c <= CW; c++) {
+        const lat = lerp(lo, hi, c / CW), inSide = Math.abs(lat) <= Math.abs(lat - B.sg * B.L);
+        if (inSide) uv.push(clamp((E.w - lat) / (2 * E.w), 0, 1), (E.d + arc) / 4);
+        else uv.push(clamp((Ow + lat - B.sg * B.L) / (2 * Ow), 0, 1), (Od - arc) / 4);
+      }
+    });
+    g.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
   setN(mesh(6, (r, u) => at(lerp(lo, hi, u), r, -0.35), toon(0xf3e2b8, { side: THREE.DoubleSide })), 6);   // 모래 바닥
   const lo2 = lo - WALL_T, hi2 = hi + WALL_T;
   mesh(6, (r, u) => at(lerp(lo2, hi2, u), r, -BASE_D), stoneMat());   // 돌 받침 밑면
@@ -1426,6 +1436,75 @@ function buildTinyBoomPath(add, B, E, O, P3, wMat, S) {
     const r = rows[20], [x, top, z] = at(lat, r, -BASE_D), base = Math.min(E.y - BASE_D, LAKE_Y - 0.5);
     const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, Math.max(0.2, top - base), 10), toon(0xcdbda3)); pl.position.set(x, (top + base) / 2, z); pl.castShadow = true; add(pl);
   }
+}
+// 🌪️ 아주 작은 깔때기: 그릇 가장자리를 두른 나무 난간 고리 (미끄럼틀이 들어오는 자리만 비움) + 받침 기둥
+function buildFunRing(add, F, E, base) {
+  const at = (r, th) => [F.cx + (F.tx * Math.cos(th) + F.nx * Math.sin(th)) * r, F.cz + (F.tz * Math.cos(th) + F.nz * Math.sin(th)) * r];
+  const gap = Math.asin(Math.min(0.95, E.w / F.rb)), th0 = Math.PI + gap, th1 = Math.PI * 3 - gap, K = 56;   // 들어오는 쪽(th = π) 비움
+  const ring = (r0, y0, r1, y1, mat) => {
+    const pos = [], idx = [];
+    for (let k = 0; k <= K; k++) { const th = lerp(th0, th1, k / K), [xa, za] = at(r0, th), [xb, zb] = at(r1, th); pos.push(xa, y0, za, xb, y1, zb); if (k) { const q = (k - 1) * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); const m = new THREE.Mesh(g, mat); add(m); return m;
+  };
+  const r0 = F.rb, r1 = F.rb + WALL_T, yT = F.yRim + WALL_H;
+  ring(r0, F.yRim - 0.05, r0, yT, woodMat());                        // 물 쪽 면
+  ring(r0, yT, r1, yT, woodMat());                                    // 윗면
+  ring(r1, F.yRim - BASE_D, r1, yT, toon(0xb47a48, { side: THREE.DoubleSide }));   // 바깥 면
+  ring(r0, F.yRim - BASE_D, r1, F.yRim - BASE_D, stoneMat());         // 밑면
+  { // 그릇 밑: 가장자리 밑면에서 구멍 쪽으로 비스듬한 돌 받침 (밑에서 봐도 속이 비어 보이지 않게)
+    const pos = [], idx = [], K2 = 48;
+    for (let k = 0; k <= K2; k++) { const th = k / K2 * Math.PI * 2, [xa, za] = at(r1, th), [xb, zb] = at(F.rh + 0.25, th); pos.push(xa, F.yRim - BASE_D, za, xb, F.yBot - 0.45, zb); if (k) { const q = (k - 1) * 2; idx.push(q, q + 1, q + 2, q + 1, q + 3, q + 2); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); add(new THREE.Mesh(g, stoneMat()));
+  }
+  for (let k = 0; k < 7; k++) {   // 난간 기둥
+    const th = lerp(th0 + 0.15, th1 - 0.15, k / 6), [x, z] = at(F.rb + WALL_T / 2, th), pm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.75, 8), toon(0xb47a48));
+    pm.position.set(x, F.yRim + WALL_H - 0.3 + 0.375, z); pm.castShadow = true; add(pm);
+  }
+  for (const th of [Math.PI * 0.62, Math.PI * 1.38, Math.PI]) {   // 받침 기둥: 가장자리 밑 (구멍 밑 아래 물길을 비켜서)
+    const [x, z] = at(F.rb + WALL_T / 2, th), top = F.yRim - BASE_D, h = Math.max(0.2, top - base);
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, h, 10), toon(0xcdbda3)); pl.position.set(x, base + h / 2, z); pl.castShadow = true; add(pl);
+  }
+}
+// 🌪️ 아주 작은 깔때기: 들어오는 물길 끝(곧은 선)과 둥근 그릇 가장자리 사이 빈틈을 물·모래·돌 받침·난간으로 메워 한 물길처럼 이어 줌
+function buildFunJoin(add, F, E, wMat) {
+  const w = E.w, R = F.rb, R1 = F.rb + WALL_T, y = F.yRim;
+  const P = (f, lat, dy) => [E.x + E.tx * f + E.nx * lat, y + dy, E.z + E.tz * f + E.nz * lat];
+  const fc = (r, lat) => r - Math.sqrt(Math.max(0, r * r - lat * lat));   // 반지름 r 원이 옆 lat 에서 닿는 앞쪽 거리
+  const C = 16, patch = (dy, mat, uvOn, wide, ext) => {   // f = 0 → 원(반지름 R + ext, ext < 0 이면 그릇 안쪽으로 조금 더) 까지, 옆으로 -wide ~ wide
+    const pos = [], uv = [], idx = [];
+    for (let c = 0; c <= C; c++) {
+      const lat = lerp(wide, -wide, c / C), f1 = fc(R + ext, lat) + 0.03;
+      pos.push(...P(-0.02, lat, dy), ...P(f1, lat, dy)); uv.push((w - lat) / (2 * w), (E.d - 0.02) / 4, (w - lat) / (2 * w), (E.d + f1) / 4);
+      if (c) { const q = (c - 1) * 2; idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }   // (앞면이 위: 반대면 물빛이 어두워짐)
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); if (uvOn) g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); add(m); return m;
+  };
+  { const m = flatUp(patch(0.025, wMat, true, w, -0.15)); m.renderOrder = 2; m.receiveShadow = false; }   // 물 (그릇 물과 살짝 겹치게)
+  patch(-0.3, toon(0xf3e2b8, { side: THREE.DoubleSide }), false, w, -0.15);                             // 모래 바닥
+  patch(-BASE_D, stoneMat(), false, w + WALL_T, 0);                                               // 돌 받침 밑면
+  for (const sd of [1, -1]) {   // 물길 난간을 그릇 난간 고리까지 그대로 이어 붙임
+    const a = sd * w, b = sd * (w + WALL_T), fa = fc(R, w) + 0.02, fb = fc(R1, w + WALL_T) + 0.02;
+    const quad = (pts, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); add(new THREE.Mesh(g, mat)); };
+    quad([P(-0.02, a, -0.05), P(fa, a, -0.05), P(fa, a, WALL_H), P(-0.02, a, WALL_H)], woodMat());                                 // 안쪽 면
+    quad([P(-0.02, a, WALL_H), P(fa, a, WALL_H), P(fb, b, WALL_H), P(-0.02, b, WALL_H)], woodMat());                               // 윗면
+    quad([P(-0.02, b, -BASE_D), P(fb, b, -BASE_D), P(fb, b, WALL_H), P(-0.02, b, WALL_H)], toon(0xb47a48, { side: THREE.DoubleSide }));   // 바깥 면
+  }
+}
+// 🌪️ 아주 작은 깔때기: 구멍 바로 밑에서 시작하는 아래 오리길 (나오는 물길까지 모래 바닥 · 돌 받침 · 양쪽 나무 난간)
+function buildFunOutPath(add, F, X) {
+  const y = X.y, w = X.w, f0 = -(F.rh + 0.6), L = (X.x - F.cx) * F.tx + (X.z - F.cz) * F.tz;   // 구멍 중심 기준 앞뒤 거리
+  const P = (f, lat, dy) => [F.cx + F.tx * f + F.nx * lat, y + dy, F.cz + F.tz * f + F.nz * lat];
+  const quad = (pts, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); add(new THREE.Mesh(g, mat)); };
+  quad([P(f0, w, -0.35), P(L, w, -0.35), P(L, -w, -0.35), P(f0, -w, -0.35)], toon(0xf3e2b8, { side: THREE.DoubleSide }));   // 모래 바닥
+  quad([P(f0, w + WALL_T, -BASE_D), P(L, w + WALL_T, -BASE_D), P(L, -w - WALL_T, -BASE_D), P(f0, -w - WALL_T, -BASE_D)], stoneMat());
+  for (const sd of [1, -1]) {
+    const a = sd * w, b = sd * (w + WALL_T);
+    quad([P(f0, a, -0.05), P(L, a, -0.05), P(L, a, WALL_H), P(f0, a, WALL_H)], woodMat());
+    quad([P(f0, a, WALL_H), P(L, a, WALL_H), P(L, b, WALL_H), P(f0, b, WALL_H)], woodMat());
+    quad([P(f0, b, -BASE_D), P(L, b, -BASE_D), P(L, b, WALL_H), P(f0, b, WALL_H)], toon(0xb47a48, { side: THREE.DoubleSide }));
+  }
+  quad([P(f0, w + WALL_T, -BASE_D), P(f0, -w - WALL_T, -BASE_D), P(f0, -w - WALL_T, WALL_H), P(f0, w + WALL_T, WALL_H)], woodMat());   // 뒤쪽 막음 (구멍 바로 뒤)
 }
 function boomPose(B, tau, h, lat0) {
   const RQ = B.rq || BOOM_RQ, pm = Math.acos(clamp(1 - h / RQ, -1, 1)), ph = pm * Math.sin(Math.PI * tau), e = smooth01(tau);
@@ -2837,41 +2916,58 @@ function buildLevelWorld(def) {
     group.add(setFade(ribbon(samples, a, b, s => s.w - 0.15, 0.05, s => -s.w + 0.15, 0.05, boostSparseFadeMat, 3.3), a, b, endFade(a, b, 6)));
     if (!COINR) for (let k = a + 6; k < b - 2; k += 7) { const q = samples[k]; addCoin(k, Math.sin((k - a) * 0.09) * (q.w - 0.55)); }
   }
-  // 🌊 파도 구간 (레벨 11~, 3레벨마다 하나: 11·14·17…59): 레이스 6의 큰 파도를 조금 맛보기
+  // 🌊 파도 구간 (레벨 8~ 모든 일반 레벨: 하나, 레벨 20~ 은 자리가 되면 둘): 레이스 6의 큰 파도를 조금 맛보기
   //    장애물 없는 물길 한 구간에서 뒤로부터 너울이 밀려옴 → 앞으로 힘껏 밀면 올라타 쌩~ / 그냥 있으면 덮쳐서 잠깐 느려짐 (하트는 안 잃음)
   //    다른 배치를 바꾸지 않게 따로 rng 를 쓰고, 다른 것들을 다 놓은 뒤 빈 곳을 고름 (구간 안 코인만 치움)
-  let waveZone = null;
-  if (!RACE && levelNo >= 11 && levelNo % 3 === 2) {
+  //    (예전엔 11·14·17… 만, 그것도 장애물에서 넉넉히 떨어진 긴 빈 곳만 골라 17개 중 7개에만 나왔음 → 더 짧은 구간도 되게)
+  const waveZones = [];
+  if (!RACE && levelNo >= 8 && levelNo < LEVELS.length) {
     const wrng = mulberry(levelNo * 173 + 41), occ = new Uint8Array(N);
     const mark = (i, r) => { for (let k = i - r; k <= i + r; k++) if (k >= 0 && k < N) occ[k] = 1; };
-    for (const o of [...logs, ...whirls, ...crabs, ...mills, ...fountains, ...boosts, ...bumpLogs, ...frogs, ...items, ...babies]) mark(o.idx, 8);
-    if (clock) mark(clock.idx, 8);
-    for (const gv of gravels) for (let k = gv.i0; k <= gv.i1; k++) mark(k, 8);
+    for (const o of [...logs, ...whirls, ...crabs, ...mills, ...fountains, ...boosts, ...bumpLogs, ...frogs, ...items, ...babies]) mark(o.idx, 5);
+    if (clock) mark(clock.idx, 5);
+    for (const gv of gravels) for (let k = gv.i0; k <= gv.i1; k++) mark(k, 5);
+    const lastI = levelNo % 10 === 0 ? Math.floor(NP * 0.5) : N - 50;   // 보스 레벨: 보스가 나오는 뒤쪽은 비움 (보스가 그 물을 따로 부풀림)
     const wOk = k => {
       const q = samples[k];
-      return !(occ[k] || q.fall || q.ramp || q.gap || q.fork || q.lift || q.land || q.slide || q.stone || q.pool || q.loopZone || q.island || q.jet || q.rail || q.epi || q.race || q.cliff || q.hop || q.lf || q.ih > 0.02 || q.sd);
+      return !(occ[k] || q.fall || q.ramp || q.gap || q.fork || q.lift || q.land || q.slide || q.stone || q.pool || q.loopZone || q.island || q.jet || q.rail || q.epi || q.race || q.cliff || q.hop || q.lf || q.ih > 0.02 || q.sd || q.arena || q.boom || q.fun || q.cz || q.ice);
     };
-    const ZMIN = 96, ZMAX = 220, cands = [];   // 24 ~ 55 길이
-    for (let i = 120, r0 = -1; i < N - 50; i++) {   // 출발하고 조금 간 뒤부터
-      if (wOk(i)) { if (r0 < 0) r0 = i; continue; }
+    const ZMIN = 64, ZMAX = 200, cands = [];   // 16 ~ 50 길이
+    for (let i = 100, r0 = -1; i < lastI; i++) {   // 출발하고 조금 간 뒤부터
+      if (wOk(i) && i < lastI - 1) { if (r0 < 0) r0 = i; continue; }
       if (r0 >= 0 && i - r0 >= ZMIN + 8) cands.push([r0 + 4, Math.min(i - 4, r0 + 4 + ZMAX)]);
       r0 = -1;
     }
-    const pick = cands.length ? cands[Math.floor(wrng() * cands.length)] : null;
-    const run = pick && waterRuns.find(r => r.a <= pick[0] && r.b >= pick[1]);
-    if (run) {
-      const [z0, z1] = pick, wm = waterMatFor(theme, deepWater);
-      group.remove(run.m); run.m.geometry.dispose();   // 그 물 표면을 [앞 평평 | 파도 구간 | 뒤 평평] 으로 나눔
-      if (z0 > run.a) add(flatUp(ribbon(samples, run.a, z0, s => s.w, 0.02, s => -s.w, 0.02, wm, 4)));
+    const want = levelNo >= 20 ? 2 : 1, picks = [];
+    while (picks.length < want && cands.length) {
+      const k = Math.floor(wrng() * cands.length), c = cands.splice(k, 1)[0];
+      if (picks.every(p => c[0] > p[1] + 120 || c[1] < p[0] - 120)) picks.push(c);   // 두 구간은 서로 멀리 (약 30 떨어져서)
+    }
+    const wm = waterMatFor(theme, deepWater);
+    for (const [z0, z1] of picks) {
+      const run = waterRuns.find(r => r.a <= z0 && r.b >= z1);
+      if (!run) continue;
+      // 그 물 표면을 [앞 평평 | 파도 구간 | 뒤 평평] 으로 나눔 (모래·돌 바닥도 같이 나눠, 나중에 꺼지는 구간(⤵️)이 앞·뒤 조각을 제대로 바꿔 끼우게)
+      for (const o of [run.m, run.sand, run.base]) if (o) { group.remove(o); o.geometry.dispose(); }
+      const piece = (a, b) => {
+        const r = { a, b, m: add(flatUp(ribbon(samples, a, b, s => s.w, 0.02, s => -s.w, 0.02, wm, 4))), pa: run.pa ?? run.a, patch: run.patch };
+        if (run.sand) { r.sand = add(ribbon(samples, a, b, s => s.w, -0.35, s => -s.w, -0.35, sandMat)); r.base = add(ribbon(samples, a, b, s => s.w, -BASE_D, s => -s.w, -BASE_D, stoneMat())); }
+        return r;
+      };
+      const parts = [];
+      if (z0 > run.a) parts.push(piece(run.a, z0));
       const dense = add(denseWater(samples, z0, z1, wm));
-      if (z1 < run.b) add(flatUp(ribbon(samples, z1, run.b, s => s.w, 0.02, s => -s.w, 0.02, wm, 4)));
+      if (run.sand) { add(ribbon(samples, z0, z1, s => s.w, -0.35, s => -s.w, -0.35, sandMat)); add(ribbon(samples, z0, z1, s => s.w, -BASE_D, s => -s.w, -BASE_D, stoneMat())); }
+      if (z1 < run.b) parts.push(piece(z1, run.b));
+      waterRuns.splice(waterRuns.indexOf(run), 1, ...parts);
       for (let k = z0; k <= z1; k++) samples[k].wz = true;   // 천적·떠내려오는 통나무가 파도 구간에선 시작하지 않게
       for (let k = coins.length - 1; k >= 0; k--) if (coins[k].idx >= z0 - 4 && coins[k].idx <= z1 + 4) { coins[k].m.parent.remove(coins[k].m); coins.splice(k, 1); }
       for (let k = z0; k <= z1; k += 6) busy.push(k);   // 물새도 비켜서
-      waveZone = { i0: z0, i1: z1, d0: samples[z0].d, d1: samples[z1].d, count: z1 - z0 >= 176 && levelNo >= 26 ? 2 : 1, spawned: 0, gapT: 0,
-        waves: [], waters: [dense], surfT: 0, crashT: 0 };
+      waveZones.push({ i0: z0, i1: z1, d0: samples[z0].d, d1: samples[z1].d, count: z1 - z0 >= 160 && levelNo >= 26 ? 2 : 1, spawned: 0, gapT: 0,
+        waves: [], waters: [dense], surfT: 0, crashT: 0 });
       limit += 1;   // 덮치면 잠깐 느려지는 만큼
     }
+    waveZones.sort((p, q) => p.i0 - q.i0);
   }
   // ===== 레벨 42~ 새 장치 (3레벨마다 돌아가며: 42 🌬️ 바람 · 43 🚪 수문 · 44 없음 · 45 바람 …) =====
   //    다른 배치를 바꾸지 않게 따로 rng 를 쓰고, 다른 것들을 다 놓은 뒤 빈 곳을 고름
@@ -3088,6 +3184,7 @@ function buildLevelWorld(def) {
     { const st = ribbon(samples, a, b, s => s.w - 0.1, 0.05, s => -s.w + 0.1, 0.05, rapidMat, 1.4); st.renderOrder = 2; group.add(st); }   // (옅게: 진하면 물색이 하얗게 달라 보였음)
     const rr = mulberry(a * 7 + 3), col = (ROCK_PAL[biome.id] || ROCK_PAL.mountain).boulder;
     if (((booms.find(B => B.i0 === b + 1) || {}).k || 1) < 1) continue;   // 🪃 작은 부메랑: 옆 바위 없이 간소하게
+    if (samples[b + 1] && samples[b + 1].fun && (samples[b + 1].fnRb || 9) < 3) continue;   // 🌪️ 아주 작은 깔때기도 바위 없이
     for (let k = a; k <= b; k += 5) for (const sg of [1, -1]) {
       const q = samples[k], lat = sg * (q.w + WALL_T + 0.25 + rr() * 0.3), m = new THREE.Mesh(bumpyRockGeo[(k + (sg > 0 ? 1 : 2)) % 4], toon(col));
       const sc = 0.35 + rr() * 0.3; m.scale.set(sc * 1.2, sc, sc); m.rotation.y = rr() * 6; m.position.set(q.x + q.nx * lat, q.y + WALL_H * 0.6, q.z + q.nz * lat); m.castShadow = true; add(m);
@@ -3099,6 +3196,7 @@ function buildLevelWorld(def) {
     const E = samples[a - 1], X = samples[Math.min(N - 1, b + 1)], rb = samples[a].fnRb, sg = samples[a].fnSg || 1;
     const F = { i0: a, i1: b, out: Math.min(N - 1, b + 1), cx: E.x + E.tx * rb, cz: E.z + E.tz * rb, yRim: E.y, yBot: E.y - FUN_DEP * Math.min(1, rb / 5.2), dep: FUN_DEP * Math.min(1, rb / 5.2), t1: FUN_T1 * (0.55 + 0.45 * Math.min(1, rb / 5.2)), rb, rh: FUN_RH, sg, tx: E.tx, tz: E.tz, nx: E.nx, nz: E.nz, yOut: X.y };
     funnels.push(F);
+    const tiny = rb < 3;   // 🌪️ 아주 작은 깔때기: 바위 없이 오리길 그대로 (물 · 모래 · 나무 난간 고리 · 받침 기둥)
     const at = (r, th) => [F.cx + (F.tx * Math.cos(th) + F.nx * Math.sin(th)) * r, F.cz + (F.tz * Math.cos(th) + F.nz * Math.sin(th)) * r];
     // 🌊🪨 레벨 지형 색의 바위를 물이 깎아 만든 듯한 큰 소용돌이 웅덩이 (안쪽은 매끈, 가장자리는 울퉁불퉁) + 빙글빙글 흐르는 물 + 바깥은 땅까지 이어진 바위 둔덕
     const pal = ROCK_PAL[biome.id] || ROCK_PAL.mountain, rockMat = new THREE.MeshToonMaterial({ map: rockTex(biome.id), gradientMap: gradTex, side: THREE.DoubleSide });
@@ -3113,9 +3211,11 @@ function buildLevelWorld(def) {
           pos.push(x, y, z); uv.push(...uvf(r, th, y)); } }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
     };
-    { const m = new THREE.Mesh(bowlGeo(0, (r, th, y) => [th / (Math.PI * 2) * 9, (y - F.yBot) * 0.55]), rockMat); m.receiveShadow = true; add(m); }   // 바위 그릇 (켜켜이 쌓인 결이 둥근 고리처럼)
+    if (!tiny) { const m = new THREE.Mesh(bowlGeo(0, (r, th, y) => [th / (Math.PI * 2) * 9, (y - F.yBot) * 0.55]), rockMat); m.receiveShadow = true; add(m); }
+    else { const m = new THREE.Mesh(bowlGeo(-0.3, () => [0, 0]), toon(0xf3e2b8, { side: THREE.DoubleSide })); m.receiveShadow = true; add(m); }   // 모래 바닥 (물길 바닥과 같은 색)   // 바위 그릇 (켜켜이 쌓인 결이 둥근 고리처럼)
     // 💧 물: 옅은 물빛 바탕 + 둘레로 돌며 가운데로 감기는 하얀 물결 (가장자리 바로 안쪽부터)
-    { const w = new THREE.Mesh(bowlGeo(0.03, (r, th) => [0, 0]), funWaterMat); w.renderOrder = 2; add(w); }
+    { const w = tiny ? flatUp(new THREE.Mesh(bowlGeo(0.03, (r, th) => [0.3 + 0.4 * (r - F.rh) / (F.rb - F.rh), th / (Math.PI * 2) * 4]), waterMatFor(theme, deepWater)))   // (작은 깔때기: 물길과 같은 물빛)
+        : new THREE.Mesh(bowlGeo(0.03, (r, th) => [0, 0]), funWaterMat); w.renderOrder = 2; add(w); }
     { const f = new THREE.Mesh(bowlGeo(0.05, (r, th) => [th / (Math.PI * 2) * 6 - sg * r * 0.32, r * 0.42]), funFlowMat); f.renderOrder = 3; add(f); }
     F.churn = new THREE.Mesh(new THREE.CircleGeometry(F.rh + 0.45, 28), new THREE.MeshBasicMaterial({ map: churnTex, transparent: true, opacity: 0.9, depthWrite: false }));   // 구멍으로 빨려 드는 하얀 거품
     F.churn.rotation.x = -Math.PI / 2; F.churn.position.set(F.cx, F.yBot + 0.07, F.cz); F.churn.renderOrder = 4; add(F.churn);
@@ -3127,10 +3227,12 @@ function buildLevelWorld(def) {
       const dx = X.x - F.cx, dz = X.z - F.cz, L = Math.hypot(dx, dz) + 0.6, W2 = X.w * 2 + 0.3;   // 물줄기 밑 → 나오는 물길까지 물 바닥
       const pool = new THREE.Mesh(new THREE.PlaneGeometry(W2, L), waterMatFor(theme, deepWater)); pool.rotation.order = 'YXZ'; pool.rotation.set(-Math.PI / 2, Math.atan2(dx, dz), 0);
       pool.position.set(F.cx + dx / 2 - F.tx * 0.3, bot, F.cz + dz / 2 - F.tz * 0.3); pool.renderOrder = 1; group.add(pool);
+      if (tiny) buildFunOutPath(add, F, X);   // 🌪️ 아주 작은 깔때기: 떨어진 곳부터 바로 오리길 (모래 바닥 · 돌 받침 · 나무 난간)
       const foam = new THREE.Mesh(new THREE.CircleGeometry(F.rh * 1.5, 24), new THREE.MeshBasicMaterial({ map: churnTex, transparent: true, opacity: 0.85, depthWrite: false })); foam.rotation.x = -Math.PI / 2; foam.position.set(F.cx, bot + 0.03, F.cz); foam.renderOrder = 4; group.add(foam);   // 떨어지는 곳 하얀 물보라
     }
-    // 바깥 바위 둔덕: 가장자리에서 땅까지. 물길이 나오는 쪽은 굴 입구처럼 물길 위로 높게 남겨 둠
     const base = Math.min(F.yOut - BASE_D, LAKE_Y - 0.5);
+    if (tiny) { buildFunRing(add, F, E, base); buildFunJoin(add, F, E, waterMatFor(theme, deepWater)); continue; }   // 🌪️ 아주 작은 깔때기: 나무 난간 고리 + 받침 기둥만 (바위 둔덕·돌·덤불 없음)
+    // 바깥 바위 둔덕: 가장자리에서 땅까지. 물길이 나오는 쪽은 굴 입구처럼 물길 위로 높게 남겨 둠
     { const RR = [0, 0.45, 1.3, 2.4, 3.8], pos = [], uv = [], id2 = [], K2 = 72;
       RR.forEach((dr, i) => { for (let k = 0; k <= K2; k++) {
         const th = k / K2 * Math.PI * 2, ex = Math.max(0, (Math.cos(th) - 0.72) / 0.28), r = F.rb + 0.02 + dr * (1 - 0.55 * ex);
@@ -3436,7 +3538,7 @@ function buildLevelWorld(def) {
   //    시작 자리는 평범한 곧은 물길 (갈림길·루프·공터·깔때기·절벽 등은 다 지난 뒤가 좋음)
   let boss = null;
   if (!RACE && levelNo % 10 === 0) {
-    const kind = { 10: 'catfish', 20: 'flood', 30: 'boulder', 40: 'eagle', 50: 'croc', 60: 'avalanche' }[levelNo];
+    const kind = { 10: 'catfish', 20: 'flood', 30: 'boulder', 40: 'eagle', 50: 'croc', 60: 'glacier' }[levelNo];   // (60: 예전 눈사태 → 굴러오는 거대 빙하 덩어리)
     const tricky = q => q.fork || q.island || q.loopZone || q.arena || q.fun || q.boom || q.cliff || q.pool || q.rail || q.cz || q.stone || q.hop;
     const calm = (a, b) => { for (let k = a; k <= b; k++) { const q = samples[k]; if (!q || tricky(q) || q.fall || q.gap || q.ramp || q.lift || q.slide) return false; } return true; };
     let lastT = 0; for (let k = 0; k < NP; k++) if (tricky(samples[k])) lastT = k;
@@ -3486,7 +3588,7 @@ function buildLevelWorld(def) {
   for (const f of fountains) for (const r of f.ripples) overWater.add(r.m.material);
   group.traverse(o => { if (o.isMesh && overWater.has(o.material)) o.renderOrder = Math.max(o.renderOrder, 2); });
   return { epiD: epiI > 0 ? samples[epiI].d : null, sling, coaster, gim, boss, spring, startPond, carts, cliffSplash, gravels, loops, steam, theme, biome: biome.id, lakeStars, group, samples, total, family, homeAt, homeCtx, pondC, pond, arrive, falls, limit, babies, items, shieldWalls, logs, whirls, crabs, mills, bumpLogs, lakeY: LAKE_Y, clock, fountains, boosts, frogs, coins, limit0, targets, race, raceK: RACE, racers, gapArcs, rings, waves,
-    coinRace: COINR, waveRace: WAVR, waveZone, winds, gates, dips, booms, funnels, arena, trackBalloons, backs, bumps, slowZones, bulbs: world_bulbs, swimBirds,
+    coinRace: COINR, waveRace: WAVR, waveZones, winds, gates, dips, booms, funnels, arena, trackBalloons, backs, bumps, slowZones, bulbs: world_bulbs, swimBirds,
     raceObs: RACE ? [...logs.map(L => ({ idx: L.idx, lo: L.lo, hi: L.hi })), ...(COINR || WAVR ? slowZones.map(z => ({ idx: z.i0, lo: z.lo, hi: z.hi })) : whirls.map(w => ({ idx: w.idx, lo: w.lat - w.R, hi: w.lat + w.R })))] : [] };
 }
 
@@ -6320,8 +6422,9 @@ function updateGimmicks(dt) {
 // 벽처럼 생긴 보스(홍수·바위·눈사태)는 지나가는 장애물을 휩쓸어 날려 버리고, 물속 보스(메기·악어)는 장애물 밑으로 잠수해서 지나감
 // 루프·깔때기·공터·기차·분수·거미줄·롤러코스터 중엔 공격 안 함
 const WAKE_N = 26, WAKE_STEP = 0.32;   // 🌊 물속 보스 V자 물살: 마디 수 · 마디 간격
-const BOSS_ICON = { catfish: '🐟', flood: '🌊', boulder: '🪨', eagle: '🦅', croc: '🐊', avalanche: '❄️' };
-const BOSS_GAP0 = 4.5, BOSS_BAND = 8;   // 나타나는 거리 · 이보다 멀어지면 따라붙음
+const BOSS_ICON = { catfish: '🐟', flood: '🌊', boulder: '🪨', eagle: '🦅', croc: '🐊', avalanche: '❄️', glacier: '🧊' };
+const BOSS_GAP0 = 4.5, BOSS_BAND = 8;
+const GLACIER_FRONT = 1.15;   // 🧊 빙하 앞 끝 ~ 보스 위치 거리 (몸이 커도 덮치는 거리는 다른 보스와 같게)   // 나타나는 거리 · 이보다 멀어지면 따라붙음
 function makeBossVisual(kind, w) {
   const g = new THREE.Group(), body = new THREE.Group(); g.add(body); g.userData.body = body;
   if (kind === 'catfish' || kind === 'croc') {
@@ -6364,6 +6467,31 @@ function makeBossVisual(kind, w) {
   } else if (kind === 'boulder') {
     const R = clamp(w * 0.62, 0.75, 1.25), m = new THREE.Mesh(new THREE.DodecahedronGeometry(R, 1), toon(0x8f8577)); m.castShadow = true; body.add(m); g.userData.R = R;
     for (let k = 0; k < 6; k++) { const c = new THREE.Mesh(new THREE.DodecahedronGeometry(0.22, 0), toon(0x6f675c)); const a = k * 1.1; c.position.set(Math.cos(a) * R * 0.9, Math.sin(a) * R * 0.9, (k % 3 - 1) * 0.35); m.add(c); }   // 울퉁불퉁
+    g.userData.wall = true;
+  } else if (kind === 'glacier') {   // 🧊 거대 빙하: 물에 떠 있는 울퉁불퉁한 얼음 덩어리 + 오리 쪽으로 기울어진 날카로운 얼음 봉우리들 + 짙은 갈라진 틈 (얼굴 없음)
+    const R = clamp(w * 1.1, 1.6, 2.1); g.userData.R = R;
+    const iceHi = toon(0xdff4ff), ice = toon(0xa9dcf7), deep = toon(0x4f9bd6), crack = toon(0x163f6e);
+    const jag = (geo, amt, seed) => {   // 꼭짓점을 제자리마다 같은 만큼 흔들어 각지고 울퉁불퉁하게 (같은 자리 꼭짓점은 같이 움직여 틈이 안 생김)
+      const pa = geo.attributes.position;
+      for (let i = 0; i < pa.count; i++) {
+        const x = pa.getX(i), y = pa.getY(i), z = pa.getZ(i), h = Math.sin(x * 12.9898 + y * 78.233 + z * 37.719 + seed) * 43758.5453, f = 1 + amt * ((h - Math.floor(h)) - 0.5) * 2;
+        pa.setXYZ(i, x * f, y * f, z * f);
+      }
+      geo.computeVertexNormals(); return geo;
+    };
+    const base = new THREE.Mesh(jag(new THREE.IcosahedronGeometry(R, 1), 0.16, 1), ice); base.scale.set(1.12, 0.72, 1.0); base.castShadow = true; body.add(base);   // 물에 뜬 몸통
+    const under = new THREE.Mesh(jag(new THREE.IcosahedronGeometry(R * 0.92, 1), 0.12, 2), deep); under.scale.set(1.15, 0.55, 1.0); under.position.y = -R * 0.28; body.add(under);   // 물 밑은 짙은 푸른 얼음
+    // 🗻 날카로운 얼음 봉우리: 뒤가 가장 높고, 모두 오리 쪽(앞, -z)으로 기울어 덮칠 듯
+    const spires = [[0, 0.35, 2.05, 0.46, 0.32], [-0.55, 0.15, 1.55, 0.36, 0.22], [0.58, 0.2, 1.65, 0.36, 0.26], [-1.0, -0.05, 1.0, 0.28, 0.35], [1.0, -0.1, 0.95, 0.27, 0.38], [-0.32, -0.35, 1.25, 0.3, 0.45], [0.34, -0.4, 1.1, 0.28, 0.5], [0.85, 0.5, 1.05, 0.26, 0.15], [-0.85, 0.45, 1.15, 0.27, 0.18]];
+    spires.forEach(([x, z, h, r, lean], k) => {
+      const sp = new THREE.Mesh(jag(new THREE.ConeGeometry(R * r, R * h, 5, 2), 0.12, 10 + k), k % 3 === 1 ? iceHi : ice);
+      sp.position.set(x * R, R * 0.35 + R * h * 0.42, z * R); sp.rotation.set(-lean, k * 0.7, x * 0.25); sp.castShadow = true; body.add(sp);
+      const tip = new THREE.Mesh(new THREE.ConeGeometry(R * r * 0.42, R * h * 0.3, 5), iceHi); tip.position.y = R * h * 0.36; sp.add(tip);   // 하얗게 빛나는 끝
+    });
+    for (let k = 0; k < 6; k++) {   // ⚡ 짙게 갈라진 틈 (몸통 겉에 반쯤 박힌 가늘고 긴 조각)
+      const a = -Math.PI / 2 + (k - 2.5) * 0.55, c = new THREE.Mesh(new THREE.OctahedronGeometry(R * 0.5, 0), crack);
+      c.scale.set(0.05, 0.55, 0.12); c.position.set(Math.cos(a) * R * 0.98, R * (0.05 + (k % 2) * 0.12), Math.sin(a) * R * 0.92); c.rotation.set(0.2, -a, (k % 2 ? 1 : -1) * 0.5); body.add(c);
+    }
     g.userData.wall = true;
   } else {   // 🌊 홍수 / ❄️ 눈사태: 물 표면이 솟음 (buildLevelWorld 의 boss.dense). 눈사태는 굴러오는 눈덩이 몇 개만 따로
     g.userData.wall = true;
@@ -6441,16 +6569,17 @@ function updateBossDefeat(B, dt) {
     B.d = Math.min(B.stopD, B.d + Math.max(9, (B.stopD - B.d) * 3) * dt);   // 결승 수문으로 돌진
     if (B.d >= B.stopD - 0.01 && B.doneT > 0.3) {   // 💥 쾅!
       B.crashT = 0; bossShake = 1.1; Sfx.bossSting(); Sfx.bump(); bossRoar(B.kind); buzz(260, 255);
-      const fx = G.x - G.tx * 0.5, fz = G.z - G.tz * 0.5, snow = B.kind === 'avalanche';
+      const fx = G.x - G.tx * 0.5, fz = G.z - G.tz * 0.5, snow = B.kind === 'avalanche' || B.kind === 'glacier';
       burst(fx, G.y + 0.8, fz, 60, 5, 0.16, 1.0);
       for (let k = 0; k < 50; k++) { const o = (Math.random() * 2 - 1) * G.w; spawnDrop(fx + -G.tz * o, G.y + 0.3 + Math.random(), fz + G.tx * o, -G.tx * (1 + Math.random() * 3) + (Math.random() - 0.5) * 2, 2 + Math.random() * 4, -G.tz * (1 + Math.random() * 3) + (Math.random() - 0.5) * 2, snow ? 0.16 : 0.12, 0.9); }
       for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2; spawnSprite(starTex, fx, G.y + 1.6, fz, Math.cos(a) * 3.5, 2 + Math.random() * 2, Math.sin(a) * 3.5, 0.3, 1.0); }   // ✨ 별 폭죽
-      bossBanner(t('bossDefeat'));
+      bossBanner(t('bossDefeat_' + B.kind));   // (보스마다 쓰러지는 말: 빙하는 '산산조각', 메기는 '기절' …)
       const r = 20 + (stats.bossHits > 0 ? 0 : 20);   // 🪙 격파 보상 (한 번도 안 잡혔으면 두 배)
-      save.coins = (save.coins || 0) + r; updateCoinsHud(true); setTimeout(() => showToast(t('bossReward', r), 2000), 900);
-      if (B.kind === 'boulder') {   // 🪨 산산조각
+      save.coins = (save.coins || 0) + r; updateCoinsHud(true); setTimeout(() => showToast(t('bossReward', r, B.kind), 2000), 900);
+      if (B.kind === 'boulder' || B.kind === 'glacier') {   // 🪨🧊 산산조각 (빙하는 얼음 조각)
         bodyHide(ud.body); B.chunks = [];
-        for (let k = 0; k < 10; k++) { const m = new THREE.Mesh(new THREE.DodecahedronGeometry(0.18 + Math.random() * 0.25, 0), toon(0x8f8577)); m.position.copy(B.g.position); m.position.y += ud.R; m.castShadow = true; world.group.add(m); B.chunks.push({ m, vx: -G.tx * 2 + (Math.random() - 0.5) * 6, vy: 3 + Math.random() * 5, vz: -G.tz * 2 + (Math.random() - 0.5) * 6, sp: (Math.random() - 0.5) * 12, sp2: false }); }
+        const ice = B.kind === 'glacier';
+        for (let k = 0; k < (ice ? 14 : 10); k++) { const m = new THREE.Mesh(ice ? new THREE.OctahedronGeometry(0.16 + Math.random() * 0.26, 0) : new THREE.DodecahedronGeometry(0.18 + Math.random() * 0.25, 0), toon(ice ? (k % 3 ? 0xbfeaff : 0xf7fbff) : 0x8f8577)); m.position.copy(B.g.position); m.position.y += ud.R; m.castShadow = true; world.group.add(m); B.chunks.push({ m, vx: -G.tx * 2 + (Math.random() - 0.5) * 6, vy: 3 + Math.random() * 5, vz: -G.tz * 2 + (Math.random() - 0.5) * 6, sp: (Math.random() - 0.5) * 12, sp2: false }); }
       }
     }
   } else {
@@ -6485,7 +6614,7 @@ function updateBoss(dt) {
   if (!B.done && (state === 'win' || state === 'outro')) {   // 🚪 결승 수문이 쾅 닫히고 → 보스가 부딪혀 쓰러짐
     B.done = true; B.doneT = 0; B.crashT = null; bossBar(false); bossFx(0); P.surfLift = 0;
     if (B.wasOn) { B.wasOn = false; bossMusic(false); }
-    const G = B.gate; B.stopD = G.d - (B.kind === 'boulder' ? ud.R + 0.15 : B.kind === 'eagle' ? 1.2 : ud.wall ? 0.55 : 2.4);
+    const G = B.gate; B.stopD = G.d - (B.kind === 'glacier' ? GLACIER_FRONT + 0.15 : B.kind === 'boulder' ? ud.R + 0.15 : B.kind === 'eagle' ? 1.2 : ud.wall ? 0.55 : 2.4);
     if (B.d > B.stopD) B.d = B.stopD - 2;
   }
   if (state === 'failed') { bossBar(false); bossFx(0); return; }
@@ -6574,6 +6703,25 @@ function updateBoss(dt) {
       if (!B.eSplash && bd.position.y <= 0.12) { B.eSplash = true; Sfx.kerplunk(); burst(B.g.position.x, q.y + 0.2, B.g.position.z, 34, 4, 0.14, 0.8); }
     }
     const sh = ud.shadow, fz = clamp(1.15 - bd.position.y * 0.08, 0.55, 1.1); sh.position.set(0, 0.05, bd.position.z); sh.material.opacity = clamp((0.45 + near * 0.4) * k0 * fz, 0, 0.9); sh.scale.set(6.4 * fz, 4.0 * fz, 1);   // 낮게 날수록 크고 진하게
+  } else if (B.kind === 'glacier') {   // 🧊 거대 빙하: 물에 반쯤 잠겨 둥실둥실 떠내려옴 (구르지 않음) · 등장 땐 뒤에서 첨벙 떨어져 물에 뜸 · 앞에 물이 불룩 밀리고 거품
+    const R = ud.R, drop = (1 - B.inT) * (1 - B.inT) * 3.5, bob = Math.sin(elapsed * 1.6) * 0.07;
+    // 🦘 점프 틈(물이 끊긴 곳): 물 위에 둥둥 뜬 채 허공을 지나가던 것 → 틈 앞 물살에 밀려 포물선으로 붕 날아 건너가 반대편 물에 쿵 첨벙
+    if (!B.gapRuns) B.gapRuns = runs(S, 'gap');
+    const gr = B.gapRuns.find(([a, b]) => i >= a - 1 && i <= b);
+    let air = 0, tilt = 0;
+    if (gr) {
+      const [a, b] = gr, A = S[Math.max(0, a - 1)], Z = S[Math.min(S.length - 1, b + 1)], u = clamp((B.d - A.d) / ((Z.d - A.d) || 1), 0, 1), H = 0.9 + 0.25 * (Z.d - A.d);
+      air = lerp(A.y, Z.y, u) + H * 4 * u * (1 - u) - q.y; tilt = -(H * 4 * (1 - 2 * u)) / ((Z.d - A.d) || 1) * 0.5;   // 올라갈 땐 앞이 들리고 내려올 땐 숙임
+      B.inGap = true;
+    } else if (B.inGap) { B.inGap = false; Sfx.kerplunk(); Sfx.splash(0.9); bossShake = Math.max(bossShake, 0.5); burst(B.g.position.x, q.y + 0.2, B.g.position.z, 50, 4.5, 0.16, 0.9); }   // 쿵 첨벙!
+    B.g.position.y += air;
+    bd.position.y = -R * 0.22 + (gr ? 0 : bob) + drop + (B.crashT != null ? -Math.max(0, B.crashT - 1.4) * 0.8 : 0);   // (부서진 뒤엔 남은 게 가라앉음)
+    bd.position.z = R - GLACIER_FRONT;   // 커다란 몸은 뒤로: 앞 끝이 보스 위치(덮치는 거리)와 맞게
+    bd.rotation.set(Math.sin(elapsed * 1.1) * 0.05 - B.atk * 0.12 + tilt, Math.sin(elapsed * 0.45) * 0.12, Math.sin(elapsed * 1.3 + 1) * 0.06);   // 살랑살랑 흔들리며 천천히 돎
+    if (B.inT < 1 && B.inT + dt / 0.9 >= 1) { Sfx.kerplunk(); Sfx.splash(0.8); buzz(120, 230); burst(B.g.position.x, q.y + 0.2, B.g.position.z, 46, 4.2, 0.15, 0.9); }   // 첨벙!
+    const amp = (gr ? 0 : 0.26) * k0 * (B.crashT != null ? Math.max(0, 1 - B.crashT) : 1);
+    updateDenseWater(world, { waters: B.dense, waves: amp > 0.004 ? [{ d: B.d + GLACIER_FRONT * 0.9, lat: 0, lw: q.w * 0.75, grow: 1, amp, dir: 1 }] : [] });   // 앞에 물이 불룩
+    if (!gr && k0 > 0.3 && !B.done && Math.random() < dt * 30) { const o = (Math.random() * 2 - 1) * (q.w - 0.2), f = GLACIER_FRONT * 0.8 + Math.random() * 0.5; spawnDrop(B.g.position.x + q.nx * o + q.tx * f, q.y + 0.1, B.g.position.z + q.nz * o + q.tz * f, q.tx * 1.6 + q.nx * (Math.random() - 0.5), 0.6 + Math.random(), q.tz * 1.6 + q.nz * (Math.random() - 0.5), 0.08, 0.45); }   // 앞·옆 하얀 물거품
   } else if (B.kind === 'boulder') {   // 위에서 쿵 떨어지며 등장 → 굴러옴
     const R = ud.R; bd.position.y = R + (1 - B.inT) * (1 - B.inT) * 7; if (B.crashT == null) bd.rotation.x -= (flow + 2) * dt / R;
     if (B.inT < 1 && B.inT + dt / 0.9 >= 1) { Sfx.bump(); buzz(120, 230); burst(B.g.position.x, q.y + 0.2, B.g.position.z, 30, 3.5, 0.14, 0.8); }
@@ -7456,7 +7604,7 @@ function missionsFor(n, W) {
     n >= 30 && !isHard() ? { id: 'falls', v: n >= 45 ? 3 : 2 } : { id: 'nofall' },
   ];
   // 떨어질 곳(난간 없는 물가·점프 틈)이 하나도 없는 코스(레벨 1)는 '안 떨어지기'가 말이 안 되니 코인 미션으로
-  if (W.boss) list[1] = { id: 'boss' };   // 👹 보스 레벨: 보스에게 한 번도 안 잡히기
+  if (W.boss) list[1] = { id: 'boss', v: W.boss.kind };   // 👹 보스 레벨: (그 보스 이름)에게 한 번도 안 잡히기
   else if (!W.samples.some(s => !s.wl || !s.wr || s.gap)) list[1] = W.coins.length ? { id: 'coins', v: Math.round(W.coins.length * 0.7) } : { id: 'bumps', v: 3 };
   const extra = [];                                  // 세 번째 미션은 레벨에 있는 것 중에서
   if (W.babies.length) extra.push({ id: 'babies', v: Math.ceil(W.babies.length * 0.7) });
@@ -7650,7 +7798,7 @@ function introFinish() {   // 화면이 서서히 밝아짐 → 다 밝아지면
 window.addEventListener('pointerdown', e => { if (state === 'intro' && !e.target.closest('button')) introFinish(); });   // 화면을 누르면 건너뛰기
 // 🌸 레벨 60 끝자락: 결승선 조금 앞부터 눈이 서서히 그치고 → 벚꽃잎이 날리며 하늘·빛·물이 따뜻한 봄빛으로
 const SPRING_WATER = new THREE.Color(0x7aa4d4);   // 결승 뒤 물길 물색 (조금 진한 봄 물빛)
-const SPRING = { bg: new THREE.Color(0xc6e6ff), hemi: new THREE.Color(0xfff4e0), hemiG: new THREE.Color(0xa8d890), sun: new THREE.Color(0xffe2b8), lake: new THREE.Color(0x86c5ee) };
+const SPRING = { bg: new THREE.Color(0xc6e6ff), hemi: new THREE.Color(0xfff4e0), hemiG: new THREE.Color(0xa8d890), sun: new THREE.Color(0xffe2b8), lake: new THREE.Color(0x2f7fd0) };   // (바다: 예전 옅은 하늘색 0x86c5ee 는 옅은 섬·눈과 비슷해 구분이 안 됐음 → 짙은 파랑)
 let springWater = null;
 function updateSpring(dt) {
   const sp = world && world.spring;
@@ -8330,6 +8478,18 @@ function updateCamera(dt) {
     lookTarget.set(mx, c.y + 0.7, mz);
   } else if (chaseOn()) chaseGoal(dt);
   else cameraGoal();
+  { // 🚪💥 보스 레벨 끝: 결승 수문이 쾅 닫히고 보스가 부딪히는 동안은 카메라가 수문 앞쪽 높이 물러나 수문·보스를 함께 보여 줌
+    const B = world && world.boss, on = !!(B && B.done && B.gate && (state === 'win' || state === 'outro') && B.doneT < 5 && (B.crashT == null || B.crashT < 2.2));
+    if (on) {
+      const G = B.gate, nx = G.tz, nz = -G.tx;
+      camTarget.set(G.x + G.tx * 6.5 + nx * 2.2, G.y + 5.6, G.z + G.tz * 6.5 + nz * 2.2);
+      lookTarget.set(G.x - G.tx * 1.4, G.y + 0.7, G.z - G.tz * 1.4);
+      world.bossCam = true;
+    } else if (world && world.bossCam) {   // 끝나면 원래 장면으로 (도착 연못 둘레 돌기는 지금 카메라 자리에서 다시 시작)
+      world.bossCam = false;
+      if (state === 'win' && world.pondC) { winT0 = elapsed; winA0 = Math.atan2(camera.position.x - world.pondC.x, camera.position.z - world.pondC.z); }
+    }
+  }
   if (chaseOn()) {   // 🛝 빠른 슬라이드라 뒤처지지 않게 바짝 따라감 (방향은 chaseDir 이 부드럽게 바꿈)
     camera.position.lerp(camTarget, damp(10, dt));
     lookCur.lerp(lookTarget, damp(10, dt));
@@ -9347,25 +9507,30 @@ function updateRings(dt) {   // 💫 점프 링: 반짝 돌다가 날아서 통�
 const WAVE_V = 3.2;
 // 🌊 일반 레벨의 파도 구간: 구간에 들어서면 바로 뒤에서 너울이 밀려옴 (레이스 6보다 낮고, 하나~둘만)
 //    닿는 순간 앞으로 밀고 있거나 빠르면 올라타서 잠깐 쌩~, 아니면 덮쳐서 잠깐 느려짐 (하트는 안 잃음)
-const ZWAVE = { amp: 0.6, add: 6.5, ride: 1.3, behind: 4.5 };
-function updateWaveZone(dt) {
-  const W = world, Z = W && W.waveZone;
-  if (!Z) return;
-  const S = W.samples, flow = LEVELS[levelIdx].flow, WV = flow + ZWAVE.add, playing = state === 'playing';
+const ZWAVE = { amp: 0.6, add: 6.5, ride: 1.3, behind: 6 };   // (behind: 조금 더 뒤에서 생겨 다가오는 게 보이게)
+function updateWaveZone(dt) {   // (한 레벨에 파도 구간이 둘일 수 있음: 구간마다 돌리고 오리 들썩임은 가장 큰 것)
+  const zs = world && world.waveZones;
+  if (!zs || !zs.length) return;
+  let h = 0;
+  for (const Z of zs) h = Math.max(h, updateOneWaveZone(Z, dt));
+  P.surfLift = state === 'playing' ? h : 0;
+}
+function updateOneWaveZone(Z, dt) {
+  const W = world, S = W.samples, flow = LEVELS[levelIdx].flow, WV = flow + ZWAVE.add, playing = state === 'playing';
   if (playing && P.prog < Z.d0 - 2 && !Z.waves.length) Z.spawned = 0;   // 구간 앞에서 다시 시작하면 파도도 다시
   if (playing && Z.spawned < Z.count && !P.air) {
     Z.gapT -= dt;
     if (P.prog >= Z.d0 + 3 && P.prog < Z.d1 - 12 && Z.gapT <= 0 && Z.waves.every(w => w.hitMe)) {
       Z.waves.push({ side: 0, amp: ZWAVE.amp, d: Math.max(Z.d0 + 0.5, P.prog - ZWAVE.behind), prevD: 0, age: 0, grow: 0, hitMe: false });
       Z.spawned++; Z.gapT = 2.2;
-      Sfx.whoosh(); showToast(t('surfWarn'), 1400);
+      Sfx.whoosh(); if (!W.surfWarned) { W.surfWarned = true; showToast(t('surfWarn'), 1400); }   // (안내는 레벨마다 처음 한 번만: 파도가 많아져서)
     }
   }
   for (const w of Z.waves) {
     if (playing) { w.prevD = w.d; w.d += WV * dt; w.age += dt; }
     if (!playing || w.d > P.prog + 5 || w.d > Z.d1 - 3) w.fade = Math.max(0, (w.fade ?? 1) - dt / 0.6);   // 지나가면 · 구간 끝에서 가라앉음
     const fd = w.fade ?? 1;
-    w.grow = Math.min(1, w.age / 0.5) * fd * (2 - fd) * clamp((Z.d1 - w.d) / 4, 0, 1);
+    w.grow = smooth01(w.age / 1.1) * fd * (2 - fd) * clamp((Z.d1 - w.d) / 5, 0, 1) * clamp((w.d - Z.d0) / 3 + 0.35, 0, 1);   // 뒤에서 천천히 부풀어 오르고 · 구간 끝에선 잦아듦 (갑자기 솟지 않게)
     const q = S[sampleAtD(w.d)];
     if (playing && w.grow > 0.2) {   // 꼭대기에서 앞으로 튀는 물보라
       const n = Math.floor(dt * 70 * w.grow) + (Math.random() < (dt * 70 * w.grow) % 1 ? 1 : 0);
@@ -9391,7 +9556,7 @@ function updateWaveZone(dt) {
   }
   for (let k = Z.waves.length - 1; k >= 0; k--) if (Z.waves[k].fade === 0) Z.waves.splice(k, 1);
   updateDenseWater(W, Z);
-  if (!playing) { Z.surfT = Z.crashT = 0; P.surfLift = 0; return; }
+  if (!playing) { Z.surfT = Z.crashT = 0; return 0; }
   if (!P.air) {
     const s = S[P.idx], va = P.vx * s.tx + P.vz * s.tz;
     if (Z.surfT > 0) {   // 파도 앞면에 실려 쌩~
@@ -9405,7 +9570,7 @@ function updateWaveZone(dt) {
     }
   }
   let h = 0; for (const w of Z.waves) h = Math.max(h, waveLift(P.prog - w.d) * w.grow * w.amp);
-  P.surfLift = h;   // 파도가 지나가면 오리도 들썩
+  return h;   // 파도가 지나가면 오리도 들썩
 }
 // ===== 🌬️ 바람 · 🚪 수문 (레벨 42~) =====
 const WIND_ACC = 2.4;   // 옆바람 세기 (조작 최대 7.5. 옆 물살까지 겹치므로 너무 세지 않게)
@@ -9587,7 +9752,7 @@ function updateWaves(dt) {
   const byMesh = new Map();
   for (const w of world.waves) if (w.mesh) { if (!byMesh.has(w.mesh)) byMesh.set(w.mesh, []); if (w.on && w.grow > 0.001) byMesh.get(w.mesh).push({ d: w.d, side: w.side, grow: w.grow, amp: w.amp, dir: -1 }); }
   for (const [mesh, list] of byMesh) updateDenseWater(world, { waters: [mesh], waves: list });
-  if (!world.waveRace && !world.waveZone) {
+  if (!world.waveRace && !(world.waveZones && world.waveZones.length)) {
     let h = 0; const f = P.lat / (S[P.idx].w || 1);
     for (const w of world.waves) if (w.on && w.grow > 0) h = Math.max(h, waveLift((P.prog - w.d) * -1) * w.grow * w.amp * waveMask(w.side, f));
     P.surfLift = P.air ? 0 : h;
