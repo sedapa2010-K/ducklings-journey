@@ -32,6 +32,10 @@ function BOOM(sg, w, drop, R, inLen = 9) {
 }
 const BOOM_LEVELS = [32, 36, 39, 46, 54];
 const SMALL_BOOM_LEVELS = [13, 19, 24];   // 🪃 작은 부메랑 (레벨 10~30 도 볼거리가 있게: 벽 크기 0.65배 · 낮게 내려감)
+// 🪃🪃 아주 작은 부메랑 줄줄이 (벽 크기 0.42배): 놀이기구처럼 2~3개를 지그재그로 이어 탐
+//    부메랑 → 나온 길 아래에서 U턴 → 옆에서 다시 올라가 다음 부메랑 … (벽은 위쪽에 나란히, U턴은 아래쪽에 나란히 → 코스 방향은 그대로)
+const TINY_BOOM_LEVELS = [8, 18, 27, 44];
+const TINY_BOOM_K = 0.42;
 // 🌪️ 깔때기(토네이도) 미끄럼틀: 미끄럼틀(fnIn)로 큰 그릇 가장자리에 들어가 → 그릇 벽을 빙글빙글 돌며 가운데로 → 가운데 구멍으로 쑥 빠져
 //    → 그릇 아래 관을 지나 drop 만큼 낮은 물길로 나옴 (fun 조각: 곧은 길, 오리는 game.js funStep 이 태움). rb = 그릇 반지름, sg = 도는 방향
 function FUN(w, rb, drop, sg) {
@@ -40,7 +44,8 @@ function FUN(w, rb, drop, sg) {
     { t: 'S', len: 3, walls: 'both', w: +w.toFixed(2) }];
 }
 const FUN_LEVELS = [34, 41, 49, 57];
-const SMALL_FUN_LEVELS = [16, 22, 28];   // 🌪️ 작은 깔때기 (그릇 반지름 3.6 · 얕고 짧게 돎)   // 🌪️ 깔때기 미끄럼틀이 나오는 레벨   // 🪃 부메랑 미끄럼틀이 나오는 레벨 (+ 슬라이드 레이스 2·4)
+const SMALL_FUN_LEVELS = [16, 22, 28];   // 🌪️ 작은 깔때기 (그릇 반지름 3.6 · 얕고 짧게 돎)
+const TINY_FUN_LEVELS = [7, 12, 31, 52];   // 🌪️ 아주 작은 깔때기 (그릇 반지름 2.4: 물 위에서 빙글 돌다 구멍으로 쏙 → 바로 아래 물길로)   // 🌪️ 깔때기 미끄럼틀이 나오는 레벨   // 🪃 부메랑 미끄럼틀이 나오는 레벨 (+ 슬라이드 레이스 2·4)
 // 🚃 광산 기차: 물길이 끝나고 승강장 → 기차 1칸을 타고 오르내리는 레일 → 갈림 레일(🪙 코인 / ⚡ 빠른 길) → 다시 물길로 풍덩
 const MC_LEN = 90;   // 레일 길이 (예전 30의 3배)
 // 레일 모양: 좌우로 굽이치는 S자 (조각마다 [길이, 각도]). 큰 커브부터 시도하고, 겹치면 더 완만한 모양으로
@@ -348,7 +353,8 @@ function courseOverlaps(def, checkPond = true) {
     let looped = false;
     const cartAt = n >= 41 && (n % 5 === 1 || n % 5 === 4) ? Math.round(nc * 0.25) : -1;   // 🚃 광산 기차: 41·44·46·49·51·54·56·59
     let carted = false;
-    const smallBoom = SMALL_BOOM_LEVELS.includes(n), smallFun = SMALL_FUN_LEVELS.includes(n);
+    const tinyBoom = TINY_BOOM_LEVELS.includes(n), tinyFun = TINY_FUN_LEVELS.includes(n);
+    const smallBoom = SMALL_BOOM_LEVELS.includes(n) || tinyBoom, smallFun = SMALL_FUN_LEVELS.includes(n) || tinyFun;
     const boomAt = BOOM_LEVELS.includes(n) || smallBoom ? Math.round(nc * (smallBoom ? 0.15 : 0.3)) : -1;   // (작은 부메랑은 앞쪽: 골짜기·절벽·미끄럼틀 자리를 뺏지 않게)   // 🪃 부메랑 미끄럼틀 (코스 30% 쯤)
     let boomed = false;
     const funAt = FUN_LEVELS.includes(n) || smallFun ? Math.round(nc * (smallFun ? 0.25 : 0.66)) : -1;   // (작은 깔때기는 앞쪽: 골짜기·절벽·미끄럼틀 자리를 뺏지 않게)   // 🌪️ 깔때기 미끄럼틀 (코스 66% 쯤)
@@ -447,11 +453,31 @@ function courseOverlaps(def, checkPond = true) {
         const brg = seeded(n * 389 + 71), a = norm(90 - heading), bw = width0 * (smallBoom ? 0.95 : 1.15);
         const lead = Math.abs(a) > 4 ? [S(3, 'both'), C(a, +(R * 1.3).toFixed(2), 'both'), S(3, 'both')] : [S(4, 'both')];
         const s1 = brg() < 0.5 ? 1 : -1;
-        for (const sg of [s1, -s1]) {
+        if (tinyBoom) {
+          // 🪃🪃 아주 작은 부메랑 줄줄이: 코스를 옆(화면 오른쪽·왼쪽)으로 돌려 → 물 엘리베이터 → 짧은 내리막 → 작은 벽 → 내려오자마자 짧은 내리막 끝에 바로 다음 벽 …
+          //    벽마다 반대로 꺾여(지그재그) 줄이 화면 위쪽으로 한 칸씩 올라감. 벽은 옆에서 보이게 (카메라가 벽 뒤에 가리지 않음)
+          const tw = +(width0 * 0.85).toFixed(2), tR = +(tw / 2 * 1.24 + 0.38).toFixed(2), cnt = n >= 20 ? 3 : 2, dl = 0.45, lane = 4.5;
+          const hs = [0, 180].sort((p, q) => Math.abs(norm(p - heading)) - Math.abs(norm(q - heading)));
+          for (const h0 of hs) for (const up of [1, -1]) if (!boomed) {   // up: 줄이 화면 위쪽(1)으로 쌓임, 안 되면 아래쪽(-1)
+            const a2 = norm(h0 - heading), sg0 = (h0 === 0 ? 1 : -1) * up;
+            const lead = Math.abs(a2) > 4 ? [S(3, 'both'), C(a2, +(R * 1.3).toFixed(2), 'both'), S(3, 'both')] : [S(4, 'both')];
+            const chain = [S(3, 'both', tw), { ...UP(dl * cnt + 0.6), w: tw }, S(1, 'both', tw)];
+            for (let j = 0; j < cnt; j++) {
+              const sgj = j % 2 ? -sg0 : sg0;
+              chain.push({ t: 'S', len: j ? lane : lane + 1, walls: 'both', w: tw, drop: j ? dl : dl + 0.6 },   // 짧은 내리막 (첫 줄은 엘리베이터에서 조금 더)
+                { t: 'C', angle: sgj * 180, radius: tR, walls: 'both', w: tw, boom: true, bk: TINY_BOOM_K });
+            }
+            const sgl = cnt % 2 ? sg0 : -sg0;
+            chain.push(S(2.5, 'both', tw), C(-sgl * 50, 4, 'both', tw), S(2, 'both', tw), C(sgl * 50, 4, 'both'));   // 마지막에 나온 길은 S자로 비켜 나감
+            const ps2 = [...lead.slice(0, -1), ...chain.map(p => ({ ...p, tight: true })), S(3, 'both')];
+            if (!courseOverlaps({ width: 3.6, pieces: [...pieces, ...ps2, S(8, 'both')] }, false)) { pieces.push(...ps2); heading = norm(heading + turnOf(ps2)); boomed = true; break; }
+          }
+        }
+        if (!tinyBoom) for (const sg of [s1, -s1]) {
           const bd = smallBoom ? 2 : 3, bR = smallBoom ? bw / 2 * 1.24 + 0.32 + 0.06 : Math.max(R * 0.9, bw / 2 + 1.6);   // 🪃 작은 부메랑: 들어가는 길·나오는 길을 난간 하나 사이로 딱 붙임 (폭 약 반, 보통 난이도 폭 1.24배까지)
           const bm = BOOM(sg, bw, bd, bR).map(p => p.boom && smallBoom ? { ...p, bk: 0.65 } : p);
           // (작은 부메랑: 두 길은 벽 앞에서만 딱 붙고, 나온 길은 바로 S자로 살짝 비켜서 들어가는 길과 벌어짐)
-          const ps = smallBoom ? [...lead, ...[UP(bd), S(2, 'both'), ...bm, C(-sg * 50, 4, 'both'), S(2, 'both'), C(sg * 50, 4, 'both')].map(p => ({ ...p, tight: true })), S(3, 'both')]
+          const ps = smallBoom ? [...lead,...[UP(bd), S(2, 'both'), ...bm, C(-sg * 50, 4, 'both'), S(2, 'both'), C(sg * 50, 4, 'both')].map(p => ({ ...p, tight: true })), S(3, 'both')]
             : [...lead, UP(bd), S(2, 'both'), ...bm, S(4, 'both')];
           if (!courseOverlaps({ width: 3.6, pieces: [...pieces, ...ps, S(8, 'both')] }, false)) { pieces.push(...ps); heading = norm(90 + 180); boomed = true; break; }
         }
@@ -459,7 +485,8 @@ function courseOverlaps(def, checkPond = true) {
         // 🌪️ 깔때기: 물 엘리베이터로 5 올라가 → 미끄럼틀로 그릇 가장자리에 → 빙글빙글 → 구멍으로 4 아래 물길로 (높이는 제자리)
         const frg = seeded(n * 457 + 19), s1 = frg() < 0.5 ? 1 : -1;
         for (const sg of [s1, -s1]) {
-          const ps = smallFun ? [S(3, 'both'), UP(3.8), S(2, 'both'), ...FUN(width0 * 1.1, 3.6, 2.8, sg), S(3, 'both')]
+          const ps = tinyFun ? [S(3, 'both'), UP(2.6), S(2, 'both'), ...FUN(width0 * 0.95, 2.4, 2.2, sg), S(3, 'both')]   // 🌪️ 아주 작은 깔때기
+            : smallFun ? [S(3, 'both'), UP(3.8), S(2, 'both'), ...FUN(width0 * 1.1, 3.6, 2.8, sg), S(3, 'both')]
             : [S(3, 'both'), UP(5), S(2, 'both'), ...FUN(width0 * 1.1, 5.2, 4, sg), S(3, 'both')];
           if (!courseOverlaps({ width: 3.6, pieces: [...pieces, ...ps, S(8, 'both')] }, false)) { pieces.push(...ps); break; }
         }

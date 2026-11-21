@@ -1357,6 +1357,76 @@ function buildRockWave(add, B, E, O, prof, P3, lo, hi, biomeId) {
     for (let k = 0; k < 4; k++) { const [x, y, z] = P3(lerp(la, lb, 0.3 + rr() * 0.4), lerp(f0 + 0.8, f1 - 0.8, rr()), 0.6); if (k % 2) stone(x, y, z, 0.45 + rr() * 0.3); else bush(x, y, z, 0.45 + rr() * 0.25); }
   }
 }
+// 🪃🪃 아주 작은 부메랑: 돌산 대신 오리길 그대로 (물 · 모래 바닥 · 돌 받침 · 나무 난간) 끝이 위로 휘어 오른 짧은 벽
+function buildTinyBoomPath(add, B, E, O, P3, wMat, S) {
+  const la = -B.sg * E.w, lb = B.sg * (B.L + O.w), lo = Math.min(la, lb), hi = Math.max(la, lb), RQ = B.rq, rows = [];
+  for (let k = 0; k <= 26; k++) { const ph = BOOM_TOP * k / 26; rows.push({ f: RQ * Math.sin(ph), u: RQ * (1 - Math.cos(ph)), nf: -Math.sin(ph), nu: Math.cos(ph), t: k <= 16 ? 1 : lerp(1, 0.06, (k - 16) / 10) }); }
+  const oF = -(S && S[B.out] ? (S[B.out].x - E.x) * E.tx + (S[B.out].z - E.z) * E.tz : 0) + 0.04;   // 나오는 물길은 벽 앞선보다 조금 뒤에서 시작 → 그쪽 반은 벽 바닥을 그만큼 늘려 틈을 메움
+  const at = (lat, r, d) => { d = d < 0 ? d * r.t : d; const back = r === rows[0] ? -Math.max(0, oF) * smooth01((B.sg * lat - B.L / 2) / 0.4 + 0.5) : 0; return P3(lat, r.f + r.nf * d + back, r.u + r.nu * d); };   // d: 면에서 수직으로 떨어진 만큼 (+ = 물 위쪽). 밑으로는 꼭대기로 갈수록 얇게 (꼭대기에 두꺼운 평평한 턱이 안 보이게)
+  const mesh = (C, fn, mat) => {   // rows × (C+1) 격자
+    const pos = [], idx = [];
+    rows.forEach((r, i) => { for (let c = 0; c <= C; c++) pos.push(...fn(r, c / C)); if (i) { const r0 = (i - 1) * (C + 1), r1 = i * (C + 1); for (let c = 0; c < C; c++) idx.push(r0 + c, r1 + c, r0 + c + 1, r0 + c + 1, r1 + c, r1 + c + 1); } });   // (앞면이 위를 보게: 반대면 양면 재질이 법선을 뒤집어 물빛이 어두웠음)
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    const m = new THREE.Mesh(g, mat); m.receiveShadow = true; add(m); return m;
+  };
+  const strip = (fa, fb, mat) => mesh(1, (r, u) => u ? fb(r) : fa(r), mat);
+  // 면 방향(위쪽) 법선을 직접 넣음: 자동 법선은 뒤집혀서 물빛이 물길보다 어둡게 보였음 (이어지는 곳에 경계선)
+  const setN = (m, C, sgn = 1) => { const nm = []; rows.forEach(r => { for (let c = 0; c <= C; c++) nm.push(sgn * B.tx * r.nf, sgn * r.nu, sgn * B.tz * r.nf); }); m.geometry.setAttribute('normal', new THREE.Float32BufferAttribute(nm, 3)); return m; };
+  { const g = flatUp(mesh(12, (r, u) => at(lerp(lo, hi, u), r, 0.02), wMat)); g.renderOrder = 1; g.receiveShadow = false;   // (물빛은 물길과 똑같이: 휘어 올라가도 어두워지지 않게)
+   // 물 (uv: 물길과 같은 비율로 물결 무늬가 이어지게)
+    const uv = []; let arc = 0; rows.forEach((r, i) => { if (i) arc += Math.hypot(r.f - rows[i - 1].f, r.u - rows[i - 1].u); for (let c = 0; c <= 12; c++) uv.push(c / 12 * (hi - lo) / (2 * E.w), (E.d + arc) / 4); }); g.geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); }
+  setN(mesh(6, (r, u) => at(lerp(lo, hi, u), r, -0.35), toon(0xf3e2b8, { side: THREE.DoubleSide })), 6);   // 모래 바닥
+  const lo2 = lo - WALL_T, hi2 = hi + WALL_T;
+  mesh(6, (r, u) => at(lerp(lo2, hi2, u), r, -BASE_D), stoneMat());   // 돌 받침 밑면
+  for (const [e, o] of [[lo, -1], [hi, 1]]) {   // 양옆 나무 난간 (물길 난간과 같은 모양으로 벽을 따라 휘어 오름)
+    const e2 = e + o * WALL_T;
+    strip(r => at(e, r, -0.05), r => at(e, r, WALL_H), woodMat());
+    strip(r => at(e, r, WALL_H), r => at(e2, r, WALL_H), woodMat());
+    strip(r => at(e2, r, -BASE_D), r => at(e2, r, WALL_H), toon(0xb47a48, { side: THREE.DoubleSide }));
+    for (const ri of [9, 18, 26]) {   // 난간 기둥
+      const r = rows[ri], [x, y, z] = at(e + o * WALL_T / 2, r, WALL_H - 0.3 + 0.375), pm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.75, 8), toon(0xb47a48));
+      pm.position.set(x, y, z); pm.rotation.order = 'YXZ'; pm.rotation.y = Math.atan2(B.tx, B.tz); pm.rotation.x = -Math.atan2(-r.nf, r.nu); pm.castShadow = true; add(pm);
+    }
+  }
+  { // 🪵 꼭대기 울타리: 벽 끝에서 위로 이어 올라간 나무 난간 (물길 난간과 같은 두께·색 + 기둥)
+    const r = rows[rows.length - 1], ph = BOOM_TOP, tf = Math.cos(ph), tu = Math.sin(ph);
+    const tp = (lat, d, s) => P3(lat, r.f + r.nf * d + tf * s, r.u + r.nu * d + tu * s);
+    const quad = (pts, mat) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); add(new THREE.Mesh(g, mat)); };
+    const H = WALL_H + 0.1, dIn = 0.02, dOut = -WALL_T;
+    quad([tp(lo2, dIn, -0.1), tp(hi2, dIn, -0.1), tp(hi2, dIn, H), tp(lo2, dIn, H)], woodMat());                    // 물 쪽 면
+    quad([tp(lo2, dIn, H), tp(hi2, dIn, H), tp(hi2, dOut, H), tp(lo2, dOut, H)], woodMat());                         // 윗면
+    quad([tp(lo2, dOut, -0.3), tp(hi2, dOut, -0.3), tp(hi2, dOut, H), tp(lo2, dOut, H)], toon(0xb47a48, { side: THREE.DoubleSide }));   // 바깥 면
+    for (const lat of [lo2, hi2]) quad([tp(lat, dIn, -0.1), tp(lat, dOut, -0.3), tp(lat, dOut, H), tp(lat, dIn, H)], woodMat());   // 양 끝
+    const nP = Math.max(2, Math.round((hi2 - lo2) / 1.1));
+    for (let k = 0; k <= nP; k++) {   // 기둥
+      const [x, y, z] = tp(lerp(lo2 + 0.1, hi2 - 0.1, k / nP), dOut / 2, H - 0.3 + 0.375), pm = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.22, 0.75, 8), toon(0xb47a48));
+      pm.position.set(x, y, z); pm.rotation.order = 'YXZ'; pm.rotation.y = Math.atan2(B.tx, B.tz); pm.rotation.x = Math.PI / 2 - ph; pm.castShadow = true; add(pm);
+    }
+  }
+  if (S) { // 🪵 두 물길 사이 가운데 난간: 난간 둘 사이 틈(·높이 차이)을 나무 둑으로 메워 벽까지 한 덩어리로 이어짐 (예전엔 벽 앞에서 틈이 보여 끊겨 보였음)
+    const sg = B.sg, top = [], bot = [], side = [];
+    for (let k = 0; k < 60; k++) {
+      const a = S[B.i0 - 1 - k], o = S[B.out + k];
+      if (!a || !o || a.boom || o.boom || a.tx * E.tx + a.tz * E.tz < 0.995 || o.tx * E.tx + o.tz * E.tz > -0.995 || !(sg > 0 ? a.wl : a.wr) || !(sg > 0 ? o.wl : o.wr)) break;
+      const pa = sg * (a.w + WALL_T), po = sg * (o.w + WALL_T);   // 양쪽 난간 바깥 끝 사이
+      const A = [a.x + a.nx * pa, a.y + WALL_H, a.z + a.nz * pa], Ob = [o.x + o.nx * po, o.y + WALL_H, o.z + o.nz * po];
+      top.push(A, Ob); bot.push([A[0], a.y - BASE_D, A[2]], [Ob[0], o.y - BASE_D, Ob[2]]);
+    }
+    const strip = (pts, mat) => {
+      if (pts.length < 4) return;
+      const idx = []; for (let k = 0; k + 3 < pts.length; k += 2) idx.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flat(), 3)); g.setIndex(idx); g.computeVertexNormals(); add(new THREE.Mesh(g, mat));
+    };
+    strip(top, woodMat()); strip(bot, stoneMat());
+    { const a = S[B.i0 - 1], o = S[B.out], pa = sg * a.w, po = sg * o.w;   // 벽 앞 끝 마구리: 두 난간 끝을 한 판으로 막음 (속이 빈 난간 끝이 안 보이게)
+      const q = [[a.x + a.nx * pa, a.y - 0.05, a.z + a.nz * pa], [o.x + o.nx * po, o.y - 0.05, o.z + o.nz * po], [o.x + o.nx * po, o.y + WALL_H, o.z + o.nz * po], [a.x + a.nx * pa, a.y + WALL_H, a.z + a.nz * pa]];
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(q.flat(), 3)); g.setIndex([0, 1, 2, 0, 2, 3]); g.computeVertexNormals(); add(new THREE.Mesh(g, woodMat())); }
+  }
+  for (const lat of [lo + 0.4, hi - 0.4]) {   // 받침 기둥 (호수 바닥에서 벽 꼭대기 밑까지)
+    const r = rows[20], [x, top, z] = at(lat, r, -BASE_D), base = Math.min(E.y - BASE_D, LAKE_Y - 0.5);
+    const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.4, Math.max(0.2, top - base), 10), toon(0xcdbda3)); pl.position.set(x, (top + base) / 2, z); pl.castShadow = true; add(pl);
+  }
+}
 function boomPose(B, tau, h, lat0) {
   const RQ = B.rq || BOOM_RQ, pm = Math.acos(clamp(1 - h / RQ, -1, 1)), ph = pm * Math.sin(Math.PI * tau), e = smooth01(tau);
   const a = lerp(lat0, B.sg * B.L - lat0, e), f = RQ * Math.sin(ph), up = RQ * (1 - Math.cos(ph));
@@ -3002,7 +3072,8 @@ function buildLevelWorld(def) {
     }
     { const base = Math.min(E.y - BASE_D, LAKE_Y - 0.5);   // 앞 바닥 밑 기둥
       for (const lat of [lo + 0.4, hi - 0.4]) { const [x, , z] = P3(lat, -0.8, 0); const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, E.y - BASE_D - base, 8), toon(0xe9e2d4)); pl.position.set(x, (E.y - BASE_D + base) / 2, z); add(pl); } }
-    } else buildRockWave(add, B, E, O, prof, P3, lo, hi, biome.id);   // 🌊🪨 일반 레벨: 레벨 지형에 맞춘 자연 바위 파도 벽 + 흘러내리는 물
+    } else if (B.k < 0.5) buildTinyBoomPath(add, B, E, O, P3, waterMatFor(theme, deepWater), samples);   // 🪃🪃 아주 작은 부메랑: 오리길 그대로
+    else buildRockWave(add, B, E, O, prof, P3, lo, hi, biome.id);   // 🌊🪨 일반 레벨: 레벨 지형에 맞춘 자연 바위 파도 벽 + 흘러내리는 물
     // 🪙 벽 위 코인: 가운데 줄 높이 2.4 · 3.6 · 4.4 (빨리 들어가 높이 올라가야 위쪽 코인까지 먹음)
     for (const hh of [2.4, 3.6, 4.4].map(v => v * B.k)) {   // (작은 부메랑은 크기만큼 낮게)
       const p = boomPose(B, 0.5, hh, 0), m = new THREE.Mesh(coinGeo, coinMat), ol = new THREE.Mesh(coinGeo, coinOutlineMat); ol.scale.set(1.1, 1.1, 1.45); m.add(ol);
@@ -3010,6 +3081,7 @@ function buildLevelWorld(def) {
       coins.push({ m, x: p.x, y: p.y, z: p.z, idx: a, lat: undefined, taken: false, boom: true });
     }
   }
+  if (!RACE) limit += booms.filter(B => B.k < 0.5).length * 1.5;   // 🪃🪃 아주 작은 부메랑 줄줄이: 엘리베이터·벽 타는 만큼
   for (const [a, b] of [...runs(samples, 'bmIn'), ...runs(samples, 'fnIn')]) {   // 🪃🌪️ 들어가는 미끄럼틀
     if (WAVR) { add(ribbon(samples, a, b, s => s.w, -0.33, s => -s.w, -0.33, boomMat)); continue; }   // 🛝 레이스 6: 줄무늬 바닥 (코인 레이스 부메랑은 이제 자연 급류)
     // 🌊 일반 레벨: 바위 사이 가파른 급류 (하얀 물살 줄무늬가 쏟아져 내려감 + 양쪽 물가에 바위)
@@ -3071,11 +3143,11 @@ function buildLevelWorld(def) {
       const m = new THREE.Mesh(g, rockMat); m.receiveShadow = true; m.castShadow = true; add(m);
     }
     // 🪨🌿 가장자리 큰 돌·덤불 (미끄럼틀이 들어오는 자리는 비움) + 굴 입구 양옆·위 바위
-    const rr = mulberry(a * 13 + 7), boulder = toon(pal.boulder), bushM = toon(pal.bush);
-    const stone = (x, y, z, sc) => { const m = new THREE.Mesh(bumpyRockGeo[(rr() * 4) | 0], boulder); m.scale.set(sc * (1 + rr() * 0.4), sc * (0.75 + rr() * 0.3), sc * (1 + rr() * 0.3)); m.rotation.y = rr() * 6; m.position.set(x, y, z); m.castShadow = true; add(m); };
-    const bush = (x, y, z, sc) => { const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), bushM); m.scale.set(sc, sc * 0.8, sc); m.position.set(x, y + sc * 0.45, z); add(m); };
+    const rr = mulberry(a * 13 + 7), boulder = toon(pal.boulder), bushM = toon(pal.bush), dk = rb < 3 ? 0.7 : 1;   // dk: 가장자리 돌·덤불 크기 (아주 작은 깔때기는 작게)
+    const stone = (x, y, z, sc) => { sc *= dk; const m = new THREE.Mesh(bumpyRockGeo[(rr() * 4) | 0], boulder); m.scale.set(sc * (1 + rr() * 0.4), sc * (0.75 + rr() * 0.3), sc * (1 + rr() * 0.3)); m.rotation.y = rr() * 6; m.position.set(x, y, z); m.castShadow = true; add(m); };
+    const bush = (x, y, z, sc) => { sc *= dk; const m = new THREE.Mesh(new THREE.IcosahedronGeometry(1, 0), bushM); m.scale.set(sc, sc * 0.8, sc); m.position.set(x, y + sc * 0.45, z); add(m); };
     for (let k = 0; k < 16; k++) {
-      const th = Math.PI + 0.55 + k / 15 * (Math.PI * 2 - 1.1) + (rr() - 0.5) * 0.15, [x, z] = at(F.rb + 0.55 + rr() * 0.4, th);
+      const th = Math.PI + 0.55 + k / 15 * (Math.PI * 2 - 1.1) + (rr() - 0.5) * 0.15, [x, z] = at(F.rb + 0.55 * dk + rr() * 0.4 * dk, th);
       if (k % 3 === 1) bush(x, F.yRim - 0.05, z, 0.45 + rr() * 0.3); else stone(x, F.yRim + 0.05, z, 0.45 + rr() * 0.4);
     }
     for (let k = 0; k < 7; k++) { const th = rr() * Math.PI * 2; if (Math.cos(th) > 0.6) continue; const [x, z] = at(F.rb + 1.6 + rr() * 1.4, th); if (rr() < 0.5) bush(x, lerp(F.yRim - 0.6, base, 0.3), z, 0.5 + rr() * 0.3); }
@@ -6857,8 +6929,14 @@ function physicsStep(dt) {
       funStep(0); return; }
   }
   if (s.boom && world.booms && !P.air && !P.loop) {   // 🪃 미끄럼틀 끝 벽에 닿음 → 들어온 빠르기만큼 벽을 타고 올라감
-    const B = world.booms.find(q => P.idx >= q.i0 && P.idx <= q.i1);
+    const B = world.booms.find(q => P.idx >= q.i0 && P.idx <= (q.i0 + q.i1) / 2);   // (나온 길에서 거꾸로 헤엄쳐 들어온 건 다시 태우지 않음: 같은 벽을 계속 반복했음)
     if (B) { startBoom(B, def); boomStep(0); return; }
+    const Bb = world.booms.find(q => P.idx > (q.i0 + q.i1) / 2 && P.idx <= q.i1);
+    if (Bb) {   // 거꾸로 들어오면 나온 길 시작에 막힌 것처럼 멈춤
+      const o = S[Bb.out], lat = clamp(P.lat, -o.w + 0.45, o.w - 0.45), vf = P.vx * o.tx + P.vz * o.tz;
+      P.idx = Bb.out; P.lat = lat; P.prog = o.d; P.x = o.x + o.nx * lat; P.z = o.z + o.nz * lat;
+      if (vf < 0) { P.vx -= o.tx * vf; P.vz -= o.tz * vf; }
+    }
   }
   if (P.loop) {   // 🎢 루프 타는 중: 관을 따라 자동으로 한 바퀴 (조작 없음)
     const Lp = P.loop, L = Lp.L;
@@ -7293,7 +7371,7 @@ function checkEnd() {
 // 🪃 부메랑: 빠를수록 높이 (1.2 ~ BOOM_H), 높이 올라갈수록 오래 걸림
 function startBoom(B, def) {
   const va = Math.max(def.flow, P.vx * B.tx + P.vz * B.tz);
-  const h = clamp(1.5 + (va - 6) * 0.7, 1.5, BOOM_H) * B.k;   // 그냥 내려오면 약 3.6 · 힘껏 밀면 꼭대기 4.5 (작은 부메랑은 크기만큼)
+  const h = clamp(1.5 + (va - 6) * 0.7, B.k < 0.5 ? 2.6 : 1.5, BOOM_H) * B.k;   // (🪃🪃 아주 작은 부메랑은 짧은 내리막이라 느려도 벽 반쯤은 올라가게)   // 그냥 내려오면 약 3.6 · 힘껏 밀면 꼭대기 4.5 (작은 부메랑은 크기만큼)
   P.bm = { B, t: 0, h, T: 1.2 + 0.36 * h, v: va, lat0: clamp(P.lat, -B.w + 0.45, B.w - 0.45) };
   P.idx = B.i0; P.slope = 0; P.boostT = 0;
   Sfx.whoosh(); Sfx.quack(1.4);
