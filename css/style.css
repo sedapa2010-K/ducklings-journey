@@ -107,7 +107,7 @@ h1 {
 .hud-side { position: absolute; left: 16px; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
 .pill-btn { pointer-events: auto; background: rgba(255,250,240,.9); border-radius: 999px; padding: 8px 14px; font-size: 15px; box-shadow: 0 3px 0 rgba(90,70,50,.18); }
 .hint {
-  position: absolute; left: 50%; top: 150px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 32px);
+  position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 144px); transform: translateX(-50%);   /* 하트 줄(+112px) 바로 아래: 휴대폰 상단 안전 영역이 있어도 겹치지 않게 */ width: max-content; max-width: calc(100% - 32px);
   background: rgba(255,250,240,.92); border-radius: 16px; padding: 10px 16px; font-size: 17px; text-align: center;
   box-shadow: 0 4px 0 rgba(90,70,50,.15); animation: float 2.4s ease-in-out infinite;
 }
@@ -147,6 +147,13 @@ h1 {
   -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90,70,50,.3);
 }
 #hudBabies.bump { animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
+/* 🪷 길 위 연꽃 수: 아기 오리 수와 같은 모양·자리 (둘 다 있으면 아기 오리 아래) */
+#hudLotus {
+  position: absolute; right: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 72px); font-size: 22px; color: #fff;
+  -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90,70,50,.3); pointer-events: none;
+}
+#hudLotus.below { top: calc(max(12px, env(safe-area-inset-top)) + 102px); }
+#hudLotus.bump { animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
 
 /* ---------- 앱 프레임: 넓은 화면(PC)에서는 가운데 폰 모양 화면으로 ---------- */
 #app { position: fixed; inset: 0; overflow: hidden; background: var(--sky); container-type: size; }
@@ -315,6 +322,18 @@ h1 {
 .look-btn .look-icon { font-size: 22px; }
 .wd-next { margin-bottom: 8px; }
 #btnWardrobeBack { padding: 2px 12px; }
+/* 꾸미기: 화면 높이에 맞춰 칸 높이를 줄여서 '오리 꾸미기' 제목부터 '레벨 선택'까지 스크롤 없이 한 화면에 (cqh = 앱 화면 높이의 1%) */
+#wardrobe { padding-bottom: max(clamp(20px, 5cqh, 52px), calc(env(safe-area-inset-bottom) + 24px)); }
+#wardrobe .panel.sheet { max-height: 66cqh; padding: clamp(8px, 1.4cqh, 12px) 12px clamp(6px, 1.2cqh, 12px); }
+#wardrobe h2 { font-size: clamp(19px, 3.1cqh, 24px); margin: 0 0 2px; }
+#wardrobe .wd-stars { font-size: clamp(14px, 2.1cqh, 17px); }
+#wardrobe .wd-next { font-size: clamp(11px, 1.6cqh, 13px); margin: 1px 0 clamp(4px, 1cqh, 8px); }
+#wardrobe .look-grid { gap: clamp(5px, 1cqh, 8px); margin-bottom: clamp(4px, 0.8cqh, 8px); }
+#wardrobe .look-btn { padding: clamp(3px, 0.6cqh, 6px) 4px clamp(3px, 0.5cqh, 5px); gap: 0; }
+#wardrobe .look-btn .look-icon { min-height: clamp(28px, 4.8cqh, 40px); }
+#wardrobe .look-btn .look-img { width: clamp(30px, 5.4cqh, 50px); height: clamp(30px, 5.4cqh, 50px); }
+#wardrobe .look-btn .look-name { font-size: clamp(11.5px, 1.65cqh, 13px); }
+#wardrobe .look-btn .look-sub { font-size: clamp(10px, 1.4cqh, 11px); }
 /* 레벨 선택: 화면 높이에 맞춰 전체 크기를 줄여서 어떤 화면에서도 스크롤 없이 (cqh = 앱 화면 높이의 1%) */
 #levels.screen { padding: 10px; }
 #levels .panel { max-height: calc(100cqh - 20px); padding: clamp(8px, 1.8cqh, 16px) clamp(8px, 2.5cqw, 12px) clamp(6px, 1.4cqh, 12px); }
@@ -414,3 +433,10 @@ details.lic pre { white-space: pre-wrap; word-break: break-word; font-family: ui
   display: inline-flex; align-items: center; gap: 3px; height: 36px; font-size: 15px; line-height: 1; padding: 0 13px; border-radius: 999px; vertical-align: middle;
 }
 .levels-bottom .shop-btn { background: #ffb6cb; box-shadow: 0 3px 0 #e48aa5; color: var(--ink); }
+/* 레벨 선택 맨 아래 줄 (메인으로 · 상점 · 꾸미기): 좁은 폰이나 시스템 글자 크기를 키운 폰에서도 '꾸미기'가 화면 밖으로 밀려나지 않게
+   화면 폭(cqw)에 맞춰 글자·여백을 줄이고, 그래도 모자라면 '메인으로' 글자부터 줄어듦 */
+.levels-bottom { gap: clamp(3px, 1.4cqw, 6px); min-width: 0; }
+.levels-bottom > button { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.levels-bottom #btnBackTitle { flex: 0 100 auto; font-size: clamp(11px, 3.6cqw, 13px); padding: 2px 0; text-align: left; }
+.levels-bottom .shop-btn, .levels-bottom .wardrobe-btn { flex-shrink: 1; font-size: clamp(12px, 4cqw, 15px); padding: 0 clamp(7px, 3cqw, 13px); }
+.levels-bottom .wardrobe-btn { flex-shrink: 0; }

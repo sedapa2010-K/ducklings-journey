@@ -1,18 +1,20 @@
 <ko-KR>
-🐥 오리가족찾기 첫 출시!
-• 물길을 따라 헤엄쳐 아기 오리들을 모으고 가족을 찾아가요
-• 60개 레벨 + 레이스 스테이지
-• 폭포, 절벽 다이빙, 360° 루프, 광산 기차, 갈림길
-• 통나무·꽃게·독수리를 피하고 코인과 별 모으기
-• 꾸미기: 모자, 안경, 천사날개 등 다양한 아이템
-• 인터넷 없이 플레이, 광고 없음
+🐥 1.5 업데이트
+• 🛝 새 워터슬라이드! 고무배 타고 신나게 (레벨 14·22·32·38·48·54)
+• 🏜️ 협곡: 바람에 쓰러지는 바위 기둥, 절벽 낙석, 뼈다귀 던지는 대머리수리
+• 🪷 연꽃 수를 화면에 표시해요
+• 30레벨부터 날개 4개 물레방아 등장
+• 보스가 더 자연스럽게 움직이고, 잡히면 오리가 앞으로 튕겨요
+• 집 꾸미기: 화려한 3단 분수, 새 바베큐 그릴
+• 알림을 줄이고 작은 폰 화면도 깔끔하게 정리했어요
 </ko-KR>
 <en-US>
-🐥 Duckling's Journey is here!
-• Swim down the waterways, gather the ducklings and find your family
-• 60 levels plus race stages
-• Waterfalls, cliff dives, 360° loops, mine carts and forks
-• Dodge logs, crabs and eagles while collecting coins and stars
-• Dress up with hats, glasses, angel wings and more
-• Plays offline, no ads
+🐥 Version 1.5
+• 🛝 New water slides! Ride a rubber raft (levels 14, 22, 32, 38, 48, 54)
+• 🏜️ Canyon: wind-toppled rock pillars, falling cliff rocks and a bone-throwing vulture
+• 🪷 Lotus counter on screen
+• Four-bladed water mills from level 30
+• Smoother bosses, and your duckling bounces forward when caught
+• Home decor: a fancy three-tier fountain and a new BBQ grill
+• Fewer pop-up messages and tidier layouts on small phones
 </en-US>

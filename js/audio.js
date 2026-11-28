@@ -419,6 +419,43 @@ const Sfx = (() => {
     const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.0001, t); g2.gain.exponentialRampToValueAtTime(0.28, t + 0.03); g2.gain.exponentialRampToValueAtTime(0.0001, t + 0.55);
     s2.connect(lp); lp.connect(g2); g2.connect(sfxBus); s2.start(t); s2.stop(t + 0.58);
   }
+  // 🌴 야자잎이 바스락바스락 (코코넛이 떨어지기 전): 높은 대역 잡음을 짧게 여러 번
+  function rustle() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let k = 0; k < 5; k++) {
+      const t0 = t + k * 0.09 + Math.random() * 0.03, s2 = ctx.createBufferSource(); s2.buffer = noiseBuf;
+      const bp = ctx.createBiquadFilter(); bp.type = 'bandpass'; bp.Q.value = 0.8; bp.frequency.value = 2600 + Math.random() * 1800;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.06, t0 + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.09);
+      s2.connect(bp); bp.connect(g); g.connect(sfxBus); s2.start(t0, Math.random() * 0.45); s2.stop(t0 + 0.1);
+    }
+  }
+  // 🦅 새 울음 '꺄오~ 꺄오' : 높은 음에서 살짝 올라갔다 떨어지는 짧은 울음 두 번 (k: 음 높이. 0.5 = 낮고 거친 대머리수리 '끄아~')
+  function gull(k = 1) {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (const [d, f00, pk] of [[0, 1350, 0.07], [0.22, 1250, 0.055]]) {
+      const f0 = f00 * k;
+      const o = ctx.createOscillator(); o.type = 'triangle';
+      o.frequency.setValueAtTime(f0, t + d); o.frequency.linearRampToValueAtTime(f0 * 1.25, t + d + 0.05); o.frequency.exponentialRampToValueAtTime(f0 * 0.62, t + d + 0.18);
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t + d); g.gain.exponentialRampToValueAtTime(pk, t + d + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + d + 0.2);
+      o.connect(g); g.connect(sfxBus); o.start(t + d); o.stop(t + d + 0.22);
+    }
+  }
+  // 🪨 절벽에서 돌이 굴러 부딪힘: 짧고 둔탁한 '탁 따닥' (낮은 대역 잡음 + 낮은 음)
+  function tumble() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    for (let k = 0; k < 3; k++) {
+      const t0 = t + k * (0.07 + Math.random() * 0.05), s2 = ctx.createBufferSource(); s2.buffer = noiseBuf;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 900 - k * 200;
+      const g = ctx.createGain(); g.gain.setValueAtTime(0.0001, t0); g.gain.exponentialRampToValueAtTime(0.22 - k * 0.05, t0 + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+      s2.connect(lp); lp.connect(g); g.connect(sfxBus); s2.start(t0, Math.random() * 0.45); s2.stop(t0 + 0.1);
+      const o = ctx.createOscillator(); o.type = 'sine'; o.frequency.setValueAtTime(140 - k * 20, t0); o.frequency.exponentialRampToValueAtTime(70, t0 + 0.07);
+      const g2 = ctx.createGain(); g2.gain.setValueAtTime(0.0001, t0); g2.gain.exponentialRampToValueAtTime(0.15, t0 + 0.004); g2.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.08);
+      o.connect(g2); g2.connect(sfxBus); o.start(t0); o.stop(t0 + 0.1);
+    }
+  }
   function twang() { // 🎯 새총 놓을 때: 띠용~ (높은 음에서 뚝 떨어짐)
     if (!ctx) return;
     const t = ctx.currentTime;
@@ -727,6 +764,6 @@ const Sfx = (() => {
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
-  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, stretch, twang, boing, rumble, bossSting, growl, screech, hawkCry, bloom, roar, heartbeat, kerplunk, beep, bgmStart, bgmStop,
+  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, stretch, twang, boing, rumble, bossSting, growl, screech, hawkCry, bloom, roar, heartbeat, kerplunk, rustle, gull, tumble, beep, bgmStart, bgmStop,
            setMuted, isMuted: () => muted, setMusic, isMusicOn: () => musicOn, suspend, resume };
 })();
