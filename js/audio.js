@@ -41,6 +41,39 @@ const Sfx = (() => {
     }
   }
 
+  // 🪂 물길 밖으로 떨어짐: 낮은 '꽈악~' 한 번 + 아래로 미끄러지는 '휘이잉~' 휘파람 + 바람 소리
+  //    (짧고 높은 2연타 꽥은 메신저 알림음처럼 들려서 따로 만듦)
+  function fallOff() {
+    if (!ctx) return;
+    const t = ctx.currentTime;
+    {   // 꽈악~ (한 번, 낮고 길게)
+      const o = ctx.createOscillator(); o.type = 'sawtooth';
+      o.frequency.setValueAtTime(430, t);
+      o.frequency.exponentialRampToValueAtTime(250, t + 0.26);
+      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 950; f.Q.value = 2;
+      const g = ctx.createGain(); env(g, t, 0.015, 0.3, 0.26);
+      o.connect(f); f.connect(g); g.connect(sfxBus);
+      o.start(t); o.stop(t + 0.32);
+    }
+    {   // 휘이잉~ (위에서 아래로 미끄러지는 휘파람, 살짝 떨림)
+      const t0 = t + 0.08, d = 0.75;
+      const o = ctx.createOscillator(); o.type = 'sine';
+      o.frequency.setValueAtTime(1150, t0);
+      o.frequency.exponentialRampToValueAtTime(240, t0 + d);
+      const lfo = ctx.createOscillator(); lfo.frequency.value = 9;
+      const lg = ctx.createGain(); lg.gain.value = 22;
+      lfo.connect(lg); lg.connect(o.frequency);
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(0.13, t0 + 0.06);
+      g.gain.setValueAtTime(0.13, t0 + d * 0.55);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + d);
+      o.connect(g); g.connect(sfxBus);
+      o.start(t0); lfo.start(t0); o.stop(t0 + d + 0.05); lfo.stop(t0 + d + 0.05);
+    }
+    noise(t + 0.05, 0.7, 500, 0.7, 0.07, 'lowpass');   // 쉬이~ 바람
+  }
+
   function noise(t, dur, freq, q, peak, type = 'bandpass', bus = sfxBus) {
     const s = ctx.createBufferSource(); s.buffer = noiseBuf;
     const f = ctx.createBiquadFilter(); f.type = type; f.frequency.value = freq; f.Q.value = q;
@@ -764,6 +797,6 @@ const Sfx = (() => {
   function suspend() { if (ctx && ctx.state === 'running') ctx.suspend(); }
   function resume() { if (ctx && ctx.state === 'suspended') ctx.resume(); }
 
-  return { init, setSong, balloon, gate, quack, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, stretch, twang, boing, rumble, bossSting, growl, screech, hawkCry, bloom, roar, heartbeat, kerplunk, rustle, gull, tumble, beep, bgmStart, bgmStop,
+  return { init, setSong, balloon, gate, quack, fallOff, splash, bump, duckBump, eagle, crow, swoop, lurk, chomp, pinch, gravel, clack, plop, win, fail, power, heal, coin, whoosh, click, stretch, twang, boing, rumble, bossSting, growl, screech, hawkCry, bloom, roar, heartbeat, kerplunk, rustle, gull, tumble, beep, bgmStart, bgmStop,
            setMuted, isMuted: () => muted, setMusic, isMusicOn: () => musicOn, suspend, resume };
 })();

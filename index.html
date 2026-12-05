@@ -19,6 +19,8 @@
 <!-- HUD -->
 <!-- 마지막 레벨 도착 후 화면이 도는 동안 누르면 결과 -->
 <button id="btnFinalResult" class="big-btn final-result hidden" data-i18n="seeResult">결과 보기</button>
+<!-- 📒 새 친구 스티커를 얻으면 위에서 쏙 내려오는 카드 -->
+<div id="stickerToast" class="sticker-toast hidden"><img alt=""><div class="st-text"><b></b><span></span></div></div>
 <div id="hud" class="hidden">
   <div class="hud-top">
     <div class="hud-info">
@@ -75,6 +77,7 @@
     <div id="raceRow" class="race-row"></div>
     <div class="levels-bottom">
       <button id="btnBackTitle" class="ghost-btn" data-i18n="back">← 메인으로</button>
+      <button id="btnBook" class="pill-btn book-btn" data-i18n-aria="book" aria-label="친구 도감">📒</button>
       <button id="btnShop" class="pill-btn shop-btn" data-i18n="shop">🛍️ 상점</button>
       <button id="btnWardrobe" class="pill-btn wardrobe-btn">👗 꾸미기</button>
     </div>
@@ -88,6 +91,16 @@
     <div class="wd-next" data-i18n="shopSub">마지막 레벨 내 집 연못가를 꾸며요</div>
     <div id="shopList"></div>
     <button id="btnShopBack" class="ghost-btn" data-i18n="toLevels">← 레벨 선택</button>
+  </div>
+</section>
+
+<!-- 📒 친구 도감: 코스에서 만난 친구·천적·보스 스티커 -->
+<section id="book" class="screen hidden">
+  <div class="panel book-panel">
+    <h2 data-i18n="bookTitle">📒 친구 도감</h2>
+    <div id="bookSub" class="wd-next"></div>
+    <div id="bookList"></div>
+    <button id="btnBookBack" class="ghost-btn" data-i18n="toLevels">← 레벨 선택</button>
   </div>
 </section>
 

@@ -409,6 +409,8 @@ h1 {
 .set-links { display: flex; flex-direction: column; align-items: center; gap: 6px; margin-top: 4px; }
 .set-links button { font-size: 15px; padding: 7px 14px; border-radius: 999px; background: #fff; box-shadow: 0 3px 0 #e8dcc6; }
 .set-links .privacy-link { margin-top: 0; }
+.set-links .rate-link { font-size: 16px; padding: 8px 18px; border-radius: 999px; background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-dark); color: inherit; text-decoration: none; }
+.set-links .rate-note { margin: -2px 0 4px; text-align: center; }
 .lic-intro { font-size: 14px; opacity: .8; margin: 0; }
 details.lic { background: #fff; border-radius: 14px; padding: 8px 12px; box-shadow: 0 2px 0 #e8dcc6; }
 details.lic summary { cursor: pointer; display: flex; flex-direction: column; gap: 1px; list-style: none; }
@@ -440,3 +442,35 @@ details.lic pre { white-space: pre-wrap; word-break: break-word; font-family: ui
 .levels-bottom #btnBackTitle { flex: 0 100 auto; font-size: clamp(11px, 3.6cqw, 13px); padding: 2px 0; text-align: left; }
 .levels-bottom .shop-btn, .levels-bottom .wardrobe-btn { flex-shrink: 1; font-size: clamp(12px, 4cqw, 15px); padding: 0 clamp(7px, 3cqw, 13px); }
 .levels-bottom .wardrobe-btn { flex-shrink: 0; }
+
+/* ---------- 📒 친구 도감 ---------- */
+.levels-bottom .book-btn { display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0; height: 36px; width: 36px; padding: 0; font-size: 19px; border-radius: 999px; background: #bfe3ff; box-shadow: 0 3px 0 #8cc3ec; margin-left: auto; }
+.levels-bottom .book-btn + .shop-btn { margin-left: 0; }
+.book-panel { max-height: calc(100cqh - 32px); overflow-y: auto; touch-action: pan-y; padding: 14px 12px 12px; }
+.book-panel h2 { margin: 0 0 4px; font-size: 24px; }
+.book-cat { font-size: 15px; margin: 10px 2px 4px; color: #8a6a4a; text-align: left; }
+.book-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.stk { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 4px 5px; border-radius: 16px; background: #fff; box-shadow: 0 4px 0 #e8dcc6; }
+.stk img { width: 54px; height: 54px; object-fit: contain; display: block; }
+.stk .stk-emo { font-size: 36px; line-height: 54px; height: 54px; }
+.stk .stk-name { font-size: 12.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.stk .stk-sub { font-size: 10.5px; opacity: .65; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.stk.got { background: #fffbe6; box-shadow: 0 4px 0 #f0d77a; }
+.stk.new { outline: 3px solid var(--yellow); animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
+.stk:not(.got) img, .stk:not(.got) .stk-emo { filter: brightness(0) opacity(.22); }   /* 아직 못 만난 친구: 검은 그림자 (누굴까?) */
+.book-kids { margin: 6px auto 2px; padding: 4px 12px; border-radius: 999px; background: #fff3c4; font-size: 14px; display: inline-block; }
+
+/* 📒 새 스티커 카드 (화면 위에서 쏙) */
+.sticker-toast {
+  position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 150px); z-index: 6; pointer-events: none;
+  display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 20px;
+  background: #fffbe6; box-shadow: 0 5px 0 #f0d77a, 0 8px 18px rgba(0,0,0,.18); border: 3px solid var(--yellow);
+  transform: translateX(-50%); animation: stkIn .5s cubic-bezier(.2, 1.6, .4, 1);
+}
+.sticker-toast img { width: 52px; height: 52px; object-fit: contain; }
+.sticker-toast .st-text { display: flex; flex-direction: column; text-align: left; line-height: 1.2; }
+.sticker-toast b { font-weight: normal; font-size: 13px; color: #b07a00; }
+.sticker-toast span { font-size: 16px; }
+.sticker-toast { width: max-content; max-width: calc(100% - 32px); box-sizing: border-box; }
+.sticker-toast.hidden { display: none; }
+@keyframes stkIn { from { transform: translateX(-50%) translateY(-30px) scale(.6); opacity: 0; } to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1; } }

@@ -44,6 +44,7 @@ const GYRO_DEAD_DEG = 2.5;
 // 안드로이드 앱은 https://localhost (포트 없음) 라서 출시판에선 꺼짐
 const DEV_BUILD = location.protocol === 'http:' && location.port !== '';
 const PRIVACY_URL = 'https://sedapa2010-k.github.io/ducklings-journey/';   // 🔒 개인정보처리방침 (GitHub Pages · docs/index.html)
+const STORE_URL = 'https://play.google.com/store/apps/details?id=com.ducksway.ducklingsjourney';   // ⭐ 플레이 스토어 앱 페이지 (휴대폰에선 플레이 스토어 앱이 열려 평점·리뷰를 남길 수 있음)
 const SAVE_KEY = 'duckwaterway.v1';
 let save = { unlocked: 1, best: {}, missions: {}, equip: {} };   // missions[레벨] = 성공한 미션 비트(1·2·4)
 try {
@@ -85,10 +86,11 @@ scene.add(sun, sun.target);
 const QUALITY_KEY = 'duckwaterway.quality';
 let quality = 2;
 try { const q = localStorage.getItem(QUALITY_KEY); if (q === '0' || q === '1') quality = +q; } catch (e) {}
-// ⚙️ 설정의 화질: 'auto' = 위처럼 저절로 / '0'·'1'·'2' = 직접 고른 화질 고정 (자동 조절 안 함)
+// ⚙️ 설정의 화질: 'auto' = 위처럼 저절로 (높음·보통·낮음 사이를 오감) / '0'·'2' = 직접 고른 낮음·높음 고정 (자동 조절 안 함)
+//    (예전에 고를 수 있던 '1' 보통 고정은 버튼에서 빠져서, 저장돼 있으면 자동으로 봄)
 const QUALITY_MODE_KEY = 'duckwaterway.qualityMode';
 let qualityMode = 'auto';
-try { const m = localStorage.getItem(QUALITY_MODE_KEY); if (m === '0' || m === '1' || m === '2') { qualityMode = m; quality = +m; } } catch (e) {}
+try { const m = localStorage.getItem(QUALITY_MODE_KEY); if (m === '0' || m === '2') { qualityMode = m; quality = +m; } } catch (e) {}
 function applyQuality(recompile) {
   renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, [1, 1.25, 2][quality]));
   renderer.shadowMap.type = quality === 2 ? THREE.PCFSoftShadowMap : THREE.PCFShadowMap;
@@ -1937,7 +1939,7 @@ function buildLevelWorld(def) {
   }
   shore.rotation.x = -Math.PI / 2; shore.position.set(pondC.x, EY + 0.012, pondC.z); group.add(shore);
   const prng = mulberry(def.no * 3 + 11);
-  const shopCtx0p = RACE ? null : { c: pondC, PR, EY, momA: Math.atan2(sE.z - pondC.z, sE.x - pondC.x) + Math.PI, home: levelNo === LEVELS.length || null };
+  const shopCtx0p = RACE || levelNo === 1 ? null : { c: pondC, PR, EY, momA: Math.atan2(sE.z - pondC.z, sE.x - pondC.x) + Math.PI, home: levelNo === LEVELS.length || null };
   const inA = Math.atan2(sE.z - pondC.z, sE.x - pondC.x);
   if (levelNo !== LEVELS.length) {
     for (let i = 0; i < 7; i++) {   // 연잎 (몇 개엔 분홍·흰 꽃)
@@ -1988,7 +1990,7 @@ function buildLevelWorld(def) {
   }
   // 꽃 & 나무
   const rng = mulberry(def.no + 7);
-  const shopCtx0 = RACE ? null : { c: pondC, PR, EY, momA: Math.atan2(sE.z - pondC.z, sE.x - pondC.x) + Math.PI, home: levelNo === LEVELS.length || null };
+  const shopCtx0 = RACE || levelNo === 1 ? null : { c: pondC, PR, EY, momA: Math.atan2(sE.z - pondC.z, sE.x - pondC.x) + Math.PI, home: levelNo === LEVELS.length || null };
   for (let i = 0; i < 16; i++) {
     const a = rng() * Math.PI * 2, rr = PR + 0.9 + rng() * 2.2;
     const fx = pondC.x + Math.cos(a) * rr, fz = pondC.z + Math.sin(a) * rr;
@@ -2056,7 +2058,7 @@ function buildLevelWorld(def) {
       sh.updateMatrixWorld();
     };
   }
-  if (!finalLevel && !RACE) homeCtx = { c: pondC, PR, EY, momA, home: null };   // 🛍️ 가족 연못에도 상점 물건 (집 꾸미기는 빼고)
+  if (!finalLevel && !RACE && levelNo !== 1) homeCtx = { c: pondC, PR, EY, momA, home: null };   // 🛍️ 가족 연못에도 상점 물건 (집 꾸미기는 빼고, 첫 화면·레벨 1 연못은 기본 호수 그대로)
   const arrive = finalLevel
     ? { x: pondC.x, z: pondC.z }   // 마지막: 호수(연못) 한가운데
     : { x: pondC.x + Math.cos(momA) * 0.4, z: pondC.z + Math.sin(momA) * 0.4 };
@@ -2950,16 +2952,31 @@ function buildLevelWorld(def) {
       return !(occ[k] || q.fall || q.ramp || q.gap || q.fork || q.lift || q.land || q.slide || q.stone || q.pool || q.loopZone || q.island || q.jet || q.rail || q.epi || q.race || q.cliff || q.hop || q.lf || q.ih > 0.02 || q.sd || q.arena || q.boom || q.fun || q.cz || q.ice);
     };
     const ZMIN = 64, ZMAX = 200, cands = [];   // 16 ~ 50 길이
-    for (let i = 100, r0 = -1; i < lastI; i++) {   // 출발하고 조금 간 뒤부터
+    const firstI = Math.max(100, Math.round(NP * 0.08));
+    for (let i = firstI, r0 = -1; i < lastI; i++) {   // 출발하고 조금 간 뒤부터 (출발하자마자 파도가 몰려오지 않게)
       if (wOk(i) && i < lastI - 1) { if (r0 < 0) r0 = i; continue; }
-      if (r0 >= 0 && i - r0 >= ZMIN + 8) cands.push([r0 + 4, Math.min(i - 4, r0 + 4 + ZMAX)]);
+      if (r0 >= 0 && i - r0 >= ZMIN + 8) cands.push([r0 + 4, i - 4]);
       r0 = -1;
     }
+    // 코스를 개수만큼 나눈 기준점(조금씩 흔듦)에 가장 가까운 빈 구간에 놓음 (예전엔 빈 구간 중 아무거나 → 한 레벨 안에서 앞이나 뒤에 몰리곤 했음)
     const want = levelNo >= 20 ? 2 : 1, picks = [];
-    while (picks.length < want && cands.length) {
-      const k = Math.floor(wrng() * cands.length), c = cands.splice(k, 1)[0];
-      if (picks.every(p => c[0] > p[1] + 120 || c[1] < p[0] - 120)) picks.push(c);   // 두 구간은 서로 멀리 (약 30 떨어져서)
+    for (let j = 0; j < want && cands.length; j++) {
+      const T = firstI + (lastI - firstI) * (j + 0.5 + (wrng() - 0.5) * 0.4) / want;
+      let best = null, bd = Infinity;
+      for (const [a, b] of cands) {
+        if (b - a < ZMIN) continue;
+        const len = Math.min(b - a, ZMAX), s = clamp(Math.round(T - len / 2), a, b - len), dd = Math.abs(s + len / 2 - T);
+        if (dd < bd) { bd = dd; best = [s, s + len]; }
+      }
+      if (!best) break;
+      picks.push(best);
+      for (let k = cands.length - 1; k >= 0; k--) {   // 고른 구간 앞뒤 120 은 비움 (두 구간은 서로 멀리, 약 30 떨어져서)
+        const [a, b] = cands[k], c0 = best[0] - 120, c1 = best[1] + 120;
+        if (b < c0 || a > c1) continue;
+        cands.splice(k, 1, ...[[a, c0 - 1], [c1 + 1, b]].filter(r => r[1] - r[0] >= ZMIN));
+      }
     }
+    picks.sort((p, q) => p[0] - q[0]);
     const wm = waterMatFor(theme, deepWater);
     for (const [z0, z1] of picks) {
       const run = waterRuns.find(r => r.a <= z0 && r.b >= z1);
@@ -3007,13 +3024,25 @@ function buildLevelWorld(def) {
       return out;
     };
     const kind = levelNo < 42 ? 0 : (levelNo - 42) % 3 === 1 ? 1 : 0, cnt = levelNo >= 51 ? 2 : 1;
+    // 이미 놓인 파도·바람·수문 사이에서 가장 넓게 빈 곳의 가운데(조금 흔듦)를 목표로 (예전엔 아무 데나 → 한쪽에 몰리거나 바로 붙어 나오곤 했음)
+    const dynAt = [...waveZones.map(z => (z.i0 + z.i1) / 2)];
+    const gapTarget = r => {
+      const lo = 120, hi = NP - 60, pts = [lo, ...dynAt.filter(x => x > lo && x < hi).sort((p, q) => p - q), hi];
+      let ga = pts[0], gb = pts[1];
+      for (let k = 1; k < pts.length - 1; k++) if (pts[k + 1] - pts[k] > gb - ga) { ga = pts[k]; gb = pts[k + 1]; }
+      return ga + (gb - ga) * (0.5 + (r() - 0.5) * 0.3);
+    };
     if (kind === 0) {   // 🌬️ 옆바람 구역: 오리를 한쪽으로 밀어냄 (반대쪽으로 버텨야 함)
       const wr = mulberry(levelNo * 307 + 5);
       for (let w = 0; w < cnt; w++) {
         const runs2 = featRuns(k => !special(samples[k]), 76);   // (장애물이 있어도 됨: 바람 속에서 피하는 재미)
         if (!runs2.length) break;
-        const [a, b] = runs2[Math.floor(wr() * runs2.length)], len = Math.min(b - a - 8, 64 + Math.floor(wr() * 20));
-        const i0 = a + 4 + Math.floor(wr() * Math.max(1, b - a - 8 - len)), i1 = i0 + len;
+        const T = gapTarget(wr), lenW = 64 + Math.floor(wr() * 20);
+        let a = 0, b = 0, bd = Infinity;
+        for (const [ra, rb] of runs2) { const c = clamp(T, ra + 4 + lenW / 2, rb - 4 - lenW / 2), dd = Math.abs(c - T); if (dd < bd) { bd = dd; a = ra; b = rb; } }
+        const len = Math.min(b - a - 8, lenW);
+        const i0 = clamp(Math.round(T - len / 2), a + 4, b - 4 - len), i1 = i0 + len;
+        dynAt.push((i0 + i1) / 2);
         let openL = 0, openR = 0; for (let k = i0; k <= i1; k++) { if (!samples[k].wl) openL++; if (!samples[k].wr) openR++; }
         const sg = openL > openR ? 1 : openR > openL ? -1 : (wr() < 0.5 ? 1 : -1);   // 난간 없는 쪽으로 불어서 아슬아슬하게 (+ = 왼쪽)
         for (let k = i0; k <= i1; k++) samples[k].wd = sg * Math.min(1, (k - i0) / 10, (i1 - k) / 10);   // 앞뒤로 서서히 세짐·약해짐
@@ -3042,7 +3071,9 @@ function buildLevelWorld(def) {
         const runs2 = featRuns(k => !focc[k] && !special(samples[k]) && Math.abs(samples[k].bank || 0) < 0.02, 36);
         const cands = []; for (const [a, b] of runs2) for (let k = a + 16; k <= b - 16; k += 4) if (straight(k)) cands.push(k);
         if (!cands.length) break;
-        const gi = cands[Math.floor(gr() * cands.length)], s = samples[gi];
+        const far = cands.filter(k => dynAt.every(x => Math.abs(k - x) > 160));   // 다른 파도·바람·수문에서 40 넘게 떨어진 자리 먼저
+        const TG = gapTarget(gr), gi = (far.length ? far : cands).reduce((p, q) => Math.abs(q - TG) < Math.abs(p - TG) ? q : p), s = samples[gi];
+        dynAt.push(gi);
         for (let k = gi - 24; k <= gi + 24; k++) { fmark(k, 0); if (samples[k]) samples[k].gt = true; }
         const g = new THREE.Group(), stone = toon(0x9a958c), wood = toon(0xa46a3c), woodD = toon(0x7a4a26), W2 = s.w + 0.05, PH = 3.3;
         for (const sd of [-1, 1]) {   // 양쪽 돌기둥
@@ -3334,7 +3365,7 @@ function buildLevelWorld(def) {
     }
     limit += dips.length * 0.5;   // 꺼지는 쪽으로 가면 조금 늦는 만큼
   }
-  if (!RACE && levelNo >= 30) limit = Math.ceil(limit * 0.85);   // ⏱ 30~: 시간이 너무 많이 남아서 15% 더 줄임 (⭐시간 미션도 이 값 기준)
+  if (!RACE && levelNo >= 30) limit = Math.ceil(limit * 0.85 * 0.85);   // ⏱ 30~: 시간이 너무 많이 남아서 15% 줄이고 또 15% 더 줄임 (⭐시간 미션도 이 값 기준)
   // 🎯 새총 출발 (몇몇 레벨): 출발점 옆 아래 받침대에서 고무줄을 당겨 물길 위로 쏘아 올림
   const sling = !RACE && slingLevel(levelNo) ? buildSling(samples, add, biome.id === 'snow') : null;
   // 🎢 코스 중간 롤러코스터 (몇몇 레벨): 곧은 물길의 정거장 수레에 타면 옆으로 크게 돌아 앞쪽 물길에 내려 줌 (자동)
@@ -3608,13 +3639,38 @@ function buildLevelWorld(def) {
     }
   }
   if (sling) limit += 3;   // 🎯 새총을 5바퀴 돌리는 동안에도 시간이 흐르니 그만큼
+  // 🎁 크리스마스 시즌: 코스 위에 선물 상자 3개 (닿으면 코인 +3). 따로 rng 를 쓰고 맨 마지막에 놓아서 다른 배치는 그대로
+  const gifts = [];
+  if (isXmas() && !RACE && levelNo >= 2) {
+    const xr = mulberry(levelNo * 1777 + 13);
+    const taken = [...objIdx, ...coins.map(c => c.idx), ...busy, ...swimBirds.map(b => b.i), ...trackBalloons.map(b => b.idx), ...babies.map(b => b.idx), ...items.map(it => it.idx), ...gim.list.map(it => it.idx)];
+    if (clock) taken.push(clock.idx);
+    if (boss) taken.push(boss.i0);
+    for (let k = taken.length - 1; k >= 0; k--) if (!Number.isFinite(taken[k])) taken.splice(k, 1);   // (자리 번호가 없는 것은 빼기: 있으면 모든 자리가 막힘)
+    const okG = i => {
+      for (let k = i - 8; k <= i + 8; k++) { const q = samples[k]; if (!q || q.fall || q.ramp || q.gap || q.fork || q.lift || q.land || q.slide || q.stone || q.pool || q.loopZone || q.island || q.jet || q.rail || q.epi || q.race || q.cliff || q.hop || q.lf || q.ih > 0.02 || q.wz || q.gt || q.sd || q.arena || q.cz || q.boom || q.fun) return false; }
+      return samples[i].w > 0.9 && taken.every(o => Math.abs(o - i) > 8);
+    };
+    const GIFT_COL = [[0xe8323c, 0xffe066], [0x2f9e5a, 0xe8323c], [0x4dabf7, 0xffffff]];
+    for (let j = 0; j < 3; j++) {
+      const base = Math.round(40 + (NP - 120) * (j + 0.25 + xr() * 0.5) / 3);
+      let at = -1;
+      for (let k = 0; k < 120 && at < 0; k++) { const i = base + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 3; if (i > 30 && i < NP - 50 && okG(i)) at = i; }
+      if (at < 0) continue;
+      taken.push(at);
+      const s = samples[at], lat = (xr() - 0.5) * 2 * Math.max(0, s.w - 0.6);
+      const x = s.x + s.nx * lat, z = s.z + s.nz * lat, y = s.y + (s.bank || 0) * lat;
+      const g = makePresent(...GIFT_COL[j], 1.15); g.position.set(x, y, z); group.add(g);
+      gifts.push({ g, x, y, z, idx: at, ph: xr() * 6.28, got: false, t: 0 });
+    }
+  }
   // 💧 물 위에 얹는 반투명 무늬(화살표·소용돌이·분수 물기둥)는 물보다 나중에 그림
   // (투명한 물길 덩어리와 거리 순서로 섞여 그려지면 물에 덮여 안 보이던 곳이 있었음)
   const overWater = new Set([boostMat, boostMatSparse, boostFadeMat, boostSparseFadeMat, whirlMat, fountainMat, fountainCoreMat, fountainBoilMat, fountainTopMat, fountainPoolMat]);
   for (const f of fountains) for (const r of f.ripples) overWater.add(r.m.material);
   group.traverse(o => { if (o.isMesh && overWater.has(o.material)) o.renderOrder = Math.max(o.renderOrder, 2); });
   return { epiD: epiI > 0 ? samples[epiI].d : null, sling, coaster, gim, boss, spring, startPond, carts, cliffSplash, gravels, loops, steam, theme, biome: biome.id, lakeStars, group, samples, total, family, homeAt, homeCtx, pondC, pond, arrive, falls, limit, babies, items, shieldWalls, logs, whirls, crabs, mills, bumpLogs, lakeY: LAKE_Y, clock, fountains, boosts, frogs, coins, limit0, targets, race, raceK: RACE, racers, gapArcs, rings, waves,
-    coinRace: COINR, waveRace: WAVR, waveZones, winds, gates, dips, booms, funnels, arena, trackBalloons, backs, bumps, slowZones, bulbs: world_bulbs, swimBirds,
+    coinRace: COINR, waveRace: WAVR, waveZones, winds, gates, dips, booms, funnels, arena, trackBalloons, backs, bumps, slowZones, bulbs: world_bulbs, swimBirds, gifts,
     raceObs: RACE ? [...logs.map(L => ({ idx: L.idx, lo: L.lo, hi: L.hi })), ...(COINR || WAVR ? slowZones.map(z => ({ idx: z.i0, lo: z.lo, hi: z.hi })) : whirls.map(w => ({ idx: w.idx, lo: w.lat - w.R, hi: w.lat + w.R })))] : [] };
 }
 
@@ -3950,6 +4006,7 @@ function enterArena() {
   const A = world.arena;
   P.arena = true; A.inside = true; P.inFall = false; P.onSlide = false; P.boostT = 0;
   if (!A.said) { A.said = true; showToast(A.kind === 'maze' ? t('arenaMaze') : t('arenaBalloon', A.balloons.length), 2600); }
+  if (A.kind === 'balloon' && A.balloons.length) meet(world.theme === 'night' ? 'firefly' : 'butterfly', 2.8);
   Sfx.whoosh();
   if (!A.lz && (A.kind === 'maze' || A.wh)) {   // 🐊 미로·회오리 공터: 물속 천적이 따라다님
     let kinds = Object.keys(LURK).filter(k => levelIdx + 1 >= LURK[k].from);
@@ -3957,12 +4014,12 @@ function enterArena() {
     if (kinds.length) {
       const kind = kinds[Math.floor(Math.random() * kinds.length)], g = makeLurker(kind);
       g.visible = false; world.group.add(g); g.userData.shadow.visible = false; world.group.add(g.userData.shadow);
-      A.lz = { kind, cfg: LURK[kind], g, phase: 'hide', t: 0, u: 0, v: 0, hu: 1, hv: 0, yaw: 0, swim: 0, alpha: 0, hit: false };
+      A.lz = { kind, cfg: LURK[kind], g, phase: 'hide', t: 0, u: 0, v: 0, hu: 1, hv: 0, yaw: 0, swim: 0, alpha: 0, hit: false }; meet(kind, 3.5);
     }
   }
 }
 // 🐊 공터 물속 천적: 멀리서 나타나 오리 쪽으로 헤엄쳐 옴 (미로에선 길을 따라). 가까이 오면 튀어올라 한 대 (-½ 하트) → 물속으로 → 잠시 뒤 다시
-const ALZ = { delay: 2.2, rest: 5.5, maze: 2.7, open: 2.5, reach: 1.1, aim: 0.6, keep: 1.7 };   // aim: 가까이 붙어서 노리는 시간 (스쳐 지나가면 그사이 멀어져서 안 튀어나옴), keep: 노리는 동안 이 거리 안에 있어야 함
+const ALZ = { delay: 2.2, rest: 5.5, maze: 2.7, open: 2.5, reach: 1.1, aim: 1.1, keep: 1.7, hitR: 1.3 };   // (aim 0.6 → 1.1, 맞는 거리 2.2 → 1.3: 예전엔 거의 못 피했음)   // aim: 가까이 붙어서 노리는 시간 (스쳐 지나가면 그사이 멀어져서 안 튀어나옴), keep: 노리는 동안 이 거리 안에 있어야 함
 const azCell = (A, u, v) => [clamp(Math.floor(u / AR_CELL), 0, A.mzR - 1), clamp(Math.round(-v * A.sg / AR_CELL), 0, A.mzC - 1)];
 const azKey = c => c[0] + ',' + c[1];
 function arenaLurkSpawn(A, Z, pu, pv) {   // 오리에게서 먼 자리
@@ -4019,6 +4076,7 @@ function updateArenaLurk(A, dt) {
         Z.aimT = 0;
         const w = arenaWorld(A, Z.u, Z.v);
         Z.phase = 'leap'; Z.t = 0; Z.hit = false; Z.from = new THREE.Vector3(w.x, A.oy + arenaSurfY(A, Z.u, Z.v) - 0.55, w.z);
+        Z.to = new THREE.Vector3(P.x, P.y, P.z);   // 튀어 오를 때 오리가 있던 자리로 날아감 (예전엔 날아가는 내내 오리를 따라가서 옆으로 비켜도 맞았음)
         g.visible = true; Sfx.chomp(); Sfx.splash(0.5); burst(w.x, A.oy + 0.1, w.z, 24, 3.2, 0.1, 0.7);
       }
       Z.alpha += (0.8 - Z.alpha) * damp(2.5, dt);
@@ -4042,13 +4100,13 @@ function updateArenaLurk(A, dt) {
   }
   if (Z.phase === 'leap') {   // 오리를 향해 솟았다가 → 오리 너머 물속으로
     Z.t += dt;
-    const u = Math.min(1, Z.t / LURK_LEAP_T), hx = P.x - Z.from.x, hz = P.z - Z.from.z, hl = Math.hypot(hx, hz) || 1;
-    const to = eagleTmp.set(P.x + hx / hl * 1.4, P.y - 0.4, P.z + hz / hl * 1.4);
+    const u = Math.min(1, Z.t / LURK_LEAP_T), aim = Z.to || P, hx = aim.x - Z.from.x, hz = aim.z - Z.from.z, hl = Math.hypot(hx, hz) || 1;
+    const to = eagleTmp.set(aim.x + hx / hl * 1.4, aim.y - 0.4, aim.z + hz / hl * 1.4);
     const x = Z.from.x + (to.x - Z.from.x) * u, z = Z.from.z + (to.z - Z.from.z) * u, y = Z.from.y + (to.y - Z.from.y) * u + Math.sin(Math.PI * u) * 1.75;
     g.position.set(x, y, z); g.rotation.y = Math.atan2(-(to.x - Z.from.x), -(to.z - Z.from.z));
     ud.body.rotation.x = 0.9 * (0.5 - u) * 2; if (ud.tail) ud.tail.rotation.y = Math.sin(Z.swim * 14) * 0.5;
     sh.material.opacity = Math.max(0, Z.alpha * (1 - u * 2));
-    if (!Z.hit && u >= 0.45) { Z.hit = true; if (state === 'playing' && Math.hypot(P.x - x, P.z - z) < 2.2) lurkerHit(Z); }
+    if (!Z.hit && u >= 0.55) { Z.hit = true; if (state === 'playing' && Math.hypot(P.x - x, P.z - z) < ALZ.hitR) lurkerHit(Z); }   // (0.45 → 0.55: 튀어 오른 걸 보고 헤엄쳐 비킬 틈)
     if (u >= 1) { Z.phase = 'dive'; Z.t = 0; Sfx.splash(0.55); burst(x, A.oy + 0.1, z, 20, 2.6, 0.1, 0.6); }
     return;
   }
@@ -4169,6 +4227,30 @@ function updateTrackBalloons(dt) {   // 🪷 연꽃 봉오리: 오리가 닿으�
       Sfx.bloom(stats.balloons - 1); buzz(20, 80);
       for (let k = 0; k < 6; k++) spawnSprite(starTex, b.x, b.y + 0.6, b.z, (Math.random() - 0.5) * 2, 1.2 + Math.random() * 1.2, (Math.random() - 0.5) * 2, 0.2, 0.7);
       if (!world.balloonHint) { world.balloonHint = true; quietToast(t('balloonToast'), 1300); }
+    }
+  }
+}
+function updateGifts(dt) {   // 🎁 크리스마스 선물 상자: 물 위에서 빙글빙글 둥실, 닿으면 뚜껑이 펑! 코인 +3
+  const G = world && world.gifts;
+  if (!G || !G.length) return;
+  for (const b of G) {
+    if (Math.abs(b.idx - P.idx) > 140) continue;
+    if (b.got) {
+      if (!b.g.visible) continue;
+      b.t += dt; const k = b.t / 0.45;
+      b.g.position.y = b.y + 0.1 + k * 0.9; b.g.scale.setScalar(Math.max(0.01, 1.15 * (1 - k))); b.g.rotation.y += dt * 14;
+      if (k >= 1) b.g.visible = false;
+      continue;
+    }
+    b.g.position.y = b.y + 0.08 + Math.sin(elapsed * 2.2 + b.ph) * 0.06;
+    b.g.rotation.y = elapsed * 1.1 + b.ph;
+    if (state === 'playing' && !P.cart && Math.abs(b.idx - P.idx) < 12 && (b.x - P.x) ** 2 + (b.z - P.z) ** 2 < 0.85 * 0.85 && Math.abs(b.y - P.y) < 1.2) {
+      b.got = true; b.t = 0;
+      save.coins = (save.coins || 0) + 3; stats.coins += 3; updateCoinsHud(true);
+      Sfx.coin(); setTimeout(() => Sfx.coin(), 90); setTimeout(() => Sfx.power(), 180); buzz(30, 120);
+      burst(b.x, b.y + 0.5, b.z, 18, 2.6, 0.09, 0.7);
+      for (let k = 0; k < 10; k++) spawnSprite(starTex, b.x, b.y + 0.6, b.z, (Math.random() - 0.5) * 3, 1.5 + Math.random() * 1.5, (Math.random() - 0.5) * 3, 0.22, 0.8);
+      if (!world.giftHint) { world.giftHint = true; showToast(t('giftToast'), 1500); }
     }
   }
 }
@@ -4384,8 +4466,46 @@ const SHOP = [
   { id: 'roof_green', cat: 'roof', icon: '🟩', price: 20, color: 0x5cbf6a, ko: '초록 지붕', en: 'Green Roof' },
   { id: 'roof_purple', cat: 'roof', icon: '🟪', price: 25, color: 0xa47be0, ko: '보라 지붕', en: 'Purple Roof' },
   { id: 'roof_pink', cat: 'roof', icon: '🩷', price: 25, color: 0xff8fb8, ko: '분홍 지붕', en: 'Pink Roof' },
+  // 🎄 크리스마스 시즌에만 살 수 있음 (산 건 계속 남음)
+  { id: 'xtree', cat: 'xmas', icon: '🎄', price: 40, da: 0.62, r: 1.85, clear: 1.4, xmas: true, ko: '크리스마스 트리', en: 'Christmas Tree' },
+  { id: 'snowman', cat: 'xmas', icon: '⛄', price: 30, da: -0.66, r: 1.45, clear: 1.2, xmas: true, ko: '눈사람', en: 'Snowman' },
+  { id: 'xlights', cat: 'xmas', icon: '💡', price: 25, xmas: true, ko: '반짝이 전구 (집)', en: 'Twinkle Lights (House)' },
 ];
-const SHOP_CATS = ['yard', 'pond', 'house', 'roof'];
+const SHOP_CATS = ['xmas', 'yard', 'pond', 'house', 'roof'];
+// 🎄 크리스마스 시즌 (12월 1일 ~ 1월 6일): 산타 모자 선물 · 상점 크리스마스 물건 · 코스 위 🎁 선물 상자 · 첫 화면 트리
+//    개발용 미리보기에선 주소 뒤 ?xmas=1 / ?xmas=0 으로 켜고 끔 (이 브라우저에 저장)
+let XMAS_FORCE = null;
+try {
+  if (DEV_BUILD) {
+    const q = new URLSearchParams(location.search).get('xmas');
+    if (q === '1' || q === '0') localStorage.setItem('duckwaterway.xmas', q);
+    const v = localStorage.getItem('duckwaterway.xmas'); if (v === '1' || v === '0') XMAS_FORCE = v === '1';
+  }
+} catch (e) {}
+function isXmas() {
+  if (XMAS_FORCE !== null) return XMAS_FORCE;
+  const d = new Date(), m = d.getMonth();
+  return m === 11 || (m === 0 && d.getDate() <= 6);
+}
+// 🎅 시즌마다 한 번: 산타 모자를 선물로 줌 (한 번 받으면 계속 내 것)
+function xmasGreet() {
+  if (!isXmas()) return;
+  const d = new Date(), key = d.getMonth() === 0 ? d.getFullYear() - 1 : d.getFullYear();
+  if (save.xmasGift === key) return;
+  save.xmasGift = key; (save.looksBought = save.looksBought || {}).santa = true; persist();
+  const santa = LOOKS.find(l => l.id === 'santa');
+  cardToast(() => lookThumb(santa), t('xmasTitle'), t('xmasGift'), 0, 4);   // (첫 화면엔 HUD 안내가 안 보여서 카드로)
+  setTimeout(() => Sfx.quack(1.3), 300);
+}
+// 🎁 선물 상자 (코스 위 · 트리 밑)
+function makePresent(col, rib, s = 1) {
+  const g = new THREE.Group();
+  addOutlined(g, BOX, toon(col), V(0, 0.2 * s, 0), V(0.4 * s, 0.4 * s, 0.4 * s), true, 0.025);
+  const rm = toon(rib);
+  sm(g, BOX, rib, 0, 0.2 * s, 0, 0.09 * s, 0.415 * s, 0.415 * s); sm(g, BOX, rib, 0, 0.2 * s, 0, 0.415 * s, 0.415 * s, 0.09 * s);   // 리본 띠 (열십자)
+  for (const sx of [-1, 1]) { const b = new THREE.Mesh(sphLow, rm); b.scale.set(0.1 * s, 0.07 * s, 0.05 * s); b.position.set(sx * 0.07 * s, 0.44 * s, 0); b.rotation.z = sx * 0.5; g.add(b); }   // 위 나비 리본
+  return g;
+}
 const shopName = it => (LANG === 'en' ? it.en : it.ko);
 function shopSave() {
   if (!save.shop) save.shop = { owned: {}, off: {}, roof: '' };
@@ -4406,7 +4526,7 @@ function sm(g, geo, col, x, y, z, sx, sy, sz, basic) {   // 작은 부품 하나
   m.position.set(x, y, z); m.scale.set(sx, sy, sz); m.castShadow = !basic; g.add(m); return m;
 }
 const BOX = new THREE.BoxGeometry(1, 1, 1); BOX.userData.keep = true;
-const FOUNTAIN_S = 0.95;   // ⛲ 연못 분수 크기 (오리가 피해 가는 둘레도 이 값으로)
+const FOUNTAIN_S = 0.62;   // ⛲ 연못 분수 크기 (예전 0.95 는 호수에 너무 커서 줄임) (오리가 피해 가는 둘레도 이 값으로)
 const SHOP_BUILD = {
   parasol(g) {
     sm(g, decoGeo.cyl, 0xffffff, 0, 0.85, 0, 0.035, 1.7, 0.035);
@@ -4576,6 +4696,42 @@ const SHOP_BUILD = {
     };
   },
 };
+// 🎄 크리스마스 트리: 초록 원뿔 3단 + 반짝이는 꼬마전구 + 동그란 장식 + 꼭대기 별 + 밑에 선물 상자
+SHOP_BUILD.xtree = g => {
+  sm(g, decoGeo.cyl, 0x7a4a26, 0, 0.16, 0, 0.09, 0.32, 0.09);
+  const greens = [0x2f8a4c, 0x37985a, 0x45a868];
+  [[0.62, 0.7, 0.62], [0.47, 0.6, 1.04], [0.31, 0.5, 1.4]].forEach(([r, h, y], k) => sm(g, decoGeo.cone, greens[k], 0, y, 0, r, h, r));
+  const star = sm(g, new THREE.OctahedronGeometry(1, 0), 0xffd43b, 0, 1.76, 0, 0.13, 0.15, 0.05, true);
+  const bulbs = [], cols = [0xff4f5e, 0xffd43b, 0x4dabf7, 0xffffff, 0xff8fd0];
+  for (let k = 0; k < 22; k++) {   // 나선으로 감은 꼬마전구
+    const u = k / 22, y = 0.32 + u * 1.25, r = 0.6 * (1 - u * 0.78) + 0.03, a = u * Math.PI * 7;
+    bulbs.push(sm(g, sphLow, cols[k % cols.length], Math.cos(a) * r, y, Math.sin(a) * r, 0.04, 0.04, 0.04, true));
+  }
+  for (let k = 0; k < 8; k++) {   // 큰 장식 공
+    const y = 0.4 + (k % 4) * 0.27, r = 0.58 * (1 - (y - 0.3) / 1.3 * 0.8), a = k * 2.3 + 0.5;
+    sm(g, sphLow, [0xe8323c, 0xffc94d, 0x7fc8ff, 0xc77dff][k % 4], Math.cos(a) * r, y, Math.sin(a) * r, 0.065, 0.065, 0.065);
+  }
+  [[0xe8323c, 0xffe066, 0.42, 0.28, 0.6], [0x4dabf7, 0xffffff, -0.4, 0.32, 0.5], [0x69db7c, 0xe8323c, 0.05, 0.55, 0.45]].forEach(([c, rb, x, z, s]) => { const p = makePresent(c, rb, s); p.position.set(x, 0, z); p.rotation.y = x * 1.5; g.add(p); });
+  g.userData.anim = t => {
+    bulbs.forEach((b, k) => b.material.color.setHex(cols[(k + Math.floor(t * 2.2)) % cols.length]));   // 색이 돌아가며 반짝반짝
+    const k = 1 + Math.sin(t * 4) * 0.08; star.rotation.y = t * 1.2; star.scale.set(0.13 * k, 0.15 * k, 0.05 * k);
+  };
+};
+// ⛄ 눈사람: 눈덩이 3개 + 당근 코 + 빨간 목도리 + 검은 모자 + 나뭇가지 팔
+SHOP_BUILD.snowman = g => {
+  const snow = 0xfbfdff;
+  addOutlined(g, sph, toon(snow), V(0, 0.32, 0), V(0.34, 0.32, 0.34), true, 0.02);
+  addOutlined(g, sph, toon(snow), V(0, 0.8, 0), V(0.25, 0.24, 0.25), true, 0.02);
+  addOutlined(g, sph, toon(snow), V(0, 1.15, 0), V(0.18, 0.17, 0.18), true, 0.02);
+  for (const sx of [-1, 1]) sm(g, sphLow, 0x222222, sx * 0.065, 1.2, 0.155, 0.025, 0.025, 0.02, true);   // 눈
+  const nose = sm(g, decoGeo.cone, 0xff8a2a, 0, 1.15, 0.24, 0.035, 0.16, 0.035); nose.rotation.x = Math.PI / 2;   // 당근 코 (연못 쪽 +z)
+  for (let k = 0; k < 3; k++) sm(g, sphLow, 0x333333, 0, 0.66 + k * 0.12, 0.235 - Math.abs(k - 1) * 0.015, 0.025, 0.025, 0.02, true);   // 단추
+  const scarf = new THREE.Mesh(new THREE.TorusGeometry(0.19, 0.045, 8, 20), toon(0xe8323c)); scarf.rotation.x = Math.PI / 2; scarf.position.y = 1.0; g.add(scarf);
+  sm(g, BOX, 0xe8323c, 0.12, 0.9, 0.15, 0.07, 0.2, 0.04);   // 목도리 끝자락
+  sm(g, decoGeo.cyl, 0x222222, 0, 1.31, 0, 0.21, 0.03, 0.21); sm(g, decoGeo.cyl, 0x222222, 0, 1.42, 0, 0.13, 0.2, 0.13);   // 모자 챙 + 몸통
+  sm(g, decoGeo.cyl, 0xe8323c, 0, 1.35, 0, 0.135, 0.04, 0.135);
+  for (const sx of [-1, 1]) { const arm = sm(g, decoGeo.cyl, 0x6b4a2e, sx * 0.4, 0.88, 0, 0.018, 0.4, 0.018); arm.rotation.z = sx * 1.0; }
+};
 // 집 꾸미기: 지붕 색 / 현관 등불 / 창문 꽃상자 / 굴뚝 연기
 function decorateShopHouse(home, out) {
   const s = shopSave(), u = home.userData;
@@ -4599,6 +4755,14 @@ function decorateShopHouse(home, out) {
     const puffs = [];
     for (let k = 0; k < 4; k++) { const p = sm(g, sphLow, 0xf2f2f2, 0, 0, 0, 0.1, 0.1, 0.1); p.material.transparent = true; puffs.push(p); }
     g.userData.anim = t => puffs.forEach((p, k) => { const u = (t * 0.35 + k / 4) % 1; p.position.set(Math.sin(u * 5 + k) * 0.08 + u * 0.25, u * 1.1, 0); p.scale.setScalar(0.07 + u * 0.16); p.material.opacity = 0.85 * (1 - u); });
+  }
+  if (shopOn('xlights')) {   // 💡 지붕 테두리를 따라 반짝이 전구 (앞 박공 ㅅ자 + 양쪽 처마)
+    const g = new THREE.Group(); home.add(g); out.push(g);
+    const cols = [0xff4f5e, 0xffd43b, 0x4dabf7, 0x69db7c, 0xff8fd0], bulbs = [];
+    const add = (x, y, z) => bulbs.push(sm(g, sphLow, cols[bulbs.length % cols.length], x, y, z, 0.065, 0.065, 0.065, true));
+    for (let k = 0; k <= 12; k++) { const u = k / 12, x = -0.98 + u * 1.96; add(x, 1.84 - Math.abs(x) * 0.71 - 0.02, 0.92); }
+    for (const sx of [-1, 1]) for (let k = 1; k < 8; k++) add(sx * 1.0, 1.1, 0.88 - k * 0.22);
+    g.userData.anim = t => bulbs.forEach((b, k) => b.material.color.setHex(cols[(k + Math.floor(t * 2.5)) % cols.length]));
   }
 }
 // 산 물건들을 집 둘레에 놓음 (살 때마다 다시 그림)
@@ -4653,7 +4817,7 @@ function openShop() {
   const c = world.pondC;
   Object.assign(P, { x: c.x, y: c.y, z: c.z, vx: 0, vz: 0, vy: 0 });
   P.yaw = Math.atan2(-(world.homeAt.x - c.x), -(world.homeAt.z - c.z)) + Math.PI;
-  if (world.homeCtx && world.homeCtx.home) world.homeCtx.home.visible = false;   // 🏡 오리 집은 엔딩에서 처음 보게 상점에선 숨김 (집·지붕 꾸미기도 집과 함께 숨음)
+  if (world.homeCtx && world.homeCtx.home) world.homeCtx.home.visible = true;   // 🏡 지붕 색·집 꾸미기를 고르며 바로 볼 수 있게 상점에서도 집을 보여 줌
   state = 'shop'; shopT0 = elapsed;
   renderShop();
   show('#shop');
@@ -4664,9 +4828,11 @@ function renderShop() {
   $('#shopCoins').textContent = `🪙 ${save.coins || 0}`;
   const box = $('#shopList'); box.innerHTML = '';
   for (const cat of SHOP_CATS) {
-    const h = document.createElement('div'); h.className = 'shop-cat'; h.textContent = t('shopCat_' + cat) + (cat === 'house' || cat === 'roof' ? ' ' + t('shopAtEnding') : ''); box.appendChild(h);   // (집은 엔딩에서 보여서)
+    const list = SHOP.filter(x => x.cat === cat && (!x.xmas || isXmas() || s.owned[x.id]));   // 🎄 크리스마스 물건은 시즌에만 (산 건 언제나)
+    if (!list.length) continue;
+    const h = document.createElement('div'); h.className = 'shop-cat'; h.textContent = t('shopCat_' + cat) + (cat === 'xmas' && isXmas() ? ' ' + t('shopXmasOnly') : ''); box.appendChild(h);
     const grid = document.createElement('div'); grid.className = 'look-grid shop-grid'; box.appendChild(grid);
-    for (const it of SHOP.filter(x => x.cat === cat)) {
+    for (const it of list) {
       const own = !!s.owned[it.id], on = it.cat === 'roof' ? s.roof === it.id : own && !s.off[it.id];
       const b = document.createElement('button');
       b.className = 'look-btn' + (on ? ' on' : '') + (!own && (save.coins || 0) < it.price ? ' poor' : '');
@@ -4680,6 +4846,7 @@ function renderShop() {
 function shopTap(it) {
   const s = shopSave();
   if (!s.owned[it.id]) {
+    if (it.xmas && !isXmas()) return;
     if ((save.coins || 0) < it.price) { Sfx.bump(); showToast(t('shopPoor', it.price - (save.coins || 0)), 1400); return; }
     save.coins -= it.price; s.owned[it.id] = true; delete s.off[it.id];
     if (it.cat === 'roof') s.roof = it.id;
@@ -5460,6 +5627,7 @@ function loadLevel(i) {
   duck.scale.setScalar(growScale(LEVELS[i].race ? LEVELS[i].no : i + 1));
   scene.add(world.group);
   placeShopDecor(world);   // 🛍️ 마지막 레벨: 상점에서 산 물건들
+  buildHomeKids(world);    // 🐥 구해 준 아기 오리들 (마지막 레벨 내 집 연못)
   resetDuck();
 }
 
@@ -5498,6 +5666,14 @@ function showTitleScene() {
   titleArrow.scale.setScalar(0.52); titleArrow.renderOrder = 20; world.group.add(titleArrow);
   titleCam(); camera.position.copy(camTarget); lookCur.copy(lookTarget); camera.lookAt(lookCur);
   setupTitleSky();
+  if (isXmas()) {   // 🎄 크리스마스 시즌: 첫 화면 연못가(가족 뒤 한쪽)에 반짝이는 트리 + 시즌 첫 방문엔 🎅 산타 모자 선물
+    const tg = new THREE.Group(); SHOP_BUILD.xtree(tg);
+    const px = -uz, pz = ux, D = POND_R + 1.1, S = 3.1;   // 가족 뒤 물가, 옆으로 조금 비켜서 (화면 안쪽)
+    tg.position.set(c.x + ux * D + px * S, c.y, c.z + uz * D + pz * S);
+    tg.rotation.y = Math.atan2(c.x - tg.position.x, c.z - tg.position.z); tg.scale.setScalar(1.35);
+    world.group.add(tg); world.shopAnims = [...(world.shopAnims || []), tg];
+    setTimeout(() => { if (state === 'title' || state === 'levels') xmasGreet(); }, 1200);
+  }
 }
 let titleDir = { x: 0, z: 1 }, titleWander = [], titleKids = [], titleArrow = null;
 // 🔻 첫 화면 주인공 오리 머리 위 작은 역삼각형 (노랑 + 갈색 테두리)
@@ -6070,7 +6246,7 @@ const tubeSlideLevel = n => TUBE_SLIDE_LEVELS.includes(n);
 const slideK = n => clamp((n - 14) / 40, 0, 1);   // 0 (레벨 14) ~ 1 (레벨 54): 길이·높이·굽이 정도
 function buildCoaster(S, add, levelNo, def, taken, objIdx, coinAt) {
   const N = S.length, rng = mulberry(levelNo * 977 + 41), D = Math.PI / 180;
-  const plainAt = q => !(q.fall || q.gap || q.ramp || q.jet || q.lift || q.slide || q.fork || q.loopZone || q.rail || q.arena || q.cliff || q.pool || q.boom || q.fun || q.hop || q.stone || q.land || q.island || q.epi || q.wz || q.gt || q.sd || q.race);
+  const plainAt = q => !(q.fall || q.gap || q.ramp || q.jet || q.lift || q.slide || q.fork || q.loopZone || q.rail || q.arena || q.cliff || q.pool || q.boom || q.fun || q.hop || q.stone || q.land || q.island || q.epi || q.wz || q.wd || q.gt || q.sd || q.race);   // (🌬️ 바람 구역에도 정거장·내리는 곳을 두지 않음)
   const plainRun = (a, b) => { if (a < 0 || b >= N) return false; for (let j = a; j <= b; j++) if (!plainAt(S[j])) return false; return true; };
   let heavy = 0;   // 무거운 겹침 검사 횟수 제한
   for (let attempt = 0; attempt < 16; attempt++) {
@@ -6093,6 +6269,7 @@ function buildCoaster(S, add, levelNo, def, taken, objIdx, coinAt) {
       if (i0 < 80 || i0 + 160 >= N) continue;
       const A = S[i0];
       if (!(A.wl && A.wr) || !plainRun(i0 - 10, i0 + 12)) continue;   // 정거장 앞뒤는 난간 있는 평범한 물길
+      if (S.slice(Math.max(0, i0 - 40), i0).some(q => q.wz || q.wd || q.gt)) continue;   // 🌊🌬️🚪 파도·바람·수문을 막 지나 정신없을 때 바로 타는 쪽을 골라야 하지 않게
       if (taken.some(o => o > i0 - 30 && o < i0 + 12) || objIdx.some(o => o > i0 - 16 && o < i0 + 8)) continue;
       const R1 = Math.max(4, A.w + 1.6) + rAdd;
       const tl = Math.hypot(A.tx, A.tz), T = { x: A.tx / tl, z: A.tz / tl }, V = { x: A.nx * side, z: A.nz * side };
@@ -6638,7 +6815,7 @@ function spawnFallVolley(Z) {   // 오리가 갈 자리 조금 앞에 1~3개를 
       const sd = Math.random() < 0.5 ? 1 : -1, dir = new THREE.Vector3(q.nx * sd + q.tx * 0.7, 0, q.nz * sd + q.tz * 0.7).normalize(), tf = Math.sqrt(2 * VUL.hR / FALL_G);
       const rel = new THREE.Vector3(W.x, W.y + VUL.hR, W.z).addScaledVector(dir, -VUL.vb * tf), O = rel.clone().addScaledVector(dir, -4.5); O.y = W.y + 6.5;
       Object.assign(r, { kind: 'bone', T: VUL.TC + VUL.TD + tf, bird: B, dir, rel, O, a0: Math.random() * 6.28, cried: false, dived: false, pc: null });
-      B.on = true; B.g.visible = true; B.g.userData.fish.visible = true; B.sh.visible = true;
+      B.on = true; B.g.visible = true; B.g.userData.fish.visible = true; B.sh.visible = true; meet('vulture', 1);
     }
   }
   return true;
@@ -7047,6 +7224,7 @@ function updateBoss(dt) {
     if (bossBarEl) bossBarEl._placed = false;   // (화면 크기가 바뀌었을 수 있으니 하트 위치를 다시 잼)
     B.wasOn = true; bossMusic(true); Sfx.bossSting(); setTimeout(() => bossRoar(B.kind), 350); buzz(300, 255); bossShake = 0.6;
     bossBanner(t('bossName_' + B.kind)); setTimeout(() => showToast(t('bossCome_' + B.kind), 2400), 900);
+    meet('boss_' + B.kind, 3.5);   // 📒 (이름 배너가 지나간 뒤에 스티커 카드)
     const q = S[P.idx]; burst(q.x - q.tx * BOSS_GAP0, q.y + 0.3, q.z - q.tz * BOSS_GAP0, 40, 4, 0.14, 0.9);   // 첨벙!
   }
   // 따돌림 / 실패
@@ -8033,7 +8211,7 @@ function startFall(keepVy) {
   P.fallIdx = P.idx; stats.falls++;
   if (!keepVy) P.vy = 2.5;
   P.spin = (Math.random() < 0.5 ? -1 : 1) * 6;
-  Sfx.quack(1.25);
+  Sfx.fallOff();   // 🪂 꽈악~ 휘이잉~ (예전 높은 꽥꽥은 메신저 알림음처럼 들렸음)
 }
 // ---------- 미션: 레벨마다 3개, 성공한 미션 하나당 별 1개 ----------
 // 한 번 성공한 미션은 저장되어 계속 별로 남음 (나머지는 다음 도전에서 채우면 됨)
@@ -8355,6 +8533,8 @@ function startWin() {
   winA0 = Math.atan2(camera.position.x - world.pondC.x, camera.position.z - world.pondC.z);   // 지금 카메라 쪽에서 회전 시작
   Sfx.win(); setTimeout(() => Sfx.quack(1.1), 350);
   const tm = Math.round(timeT * 10) / 10;
+  const kidsHome = world.babies.length ? recordBabies(world.raceK ? 'r' + world.raceK : levelIdx + 1) : 0;   // 🐥 데려온 아기 오리 → 내 집 연못으로
+  if (!world.raceK && world.family.length) meet('mom', 1.2);
   if (world.raceK) {   // 내 자리: 지금까지 들어온 순서 다음
     const S = world.samples, e = S[S.length - 1];
     world.raceFwd = { x: e.tx, z: e.tz };
@@ -8384,7 +8564,7 @@ function startWin() {
       icon: last ? '🏡' : '',   // 결과 화면 위 하트 아이콘은 뺌
       title: last ? t('winTitleLast') : t('winTitle'),
       text: starsHtml(starCount(runMask), 'big pop') +
-        t('clearLine', n, tm.toFixed(1)) + (record ? '<br>' + t('newBest') : '') + (stats.coins ? `<br>🪙 +${stats.coins}` : '') +
+        t('clearLine', n, tm.toFixed(1)) + (record ? '<br>' + t('newBest') : '') + (stats.coins ? `<br>🪙 +${stats.coins}` : '') + (kidsHome ? '<br>' + t('babiesHome', kidsHome) : '') +
         missionListHtml(results) +
         (savedMask !== runMask ? `<span class="saved-stars">${t('starsSaved')} ${starsHtml(starCount(savedMask), 'small')}</span>` : '') +
         newLooks.map(l => `<span class="new-look">${t('newLook', l.icon, lookName(l))}</span>`).join('') +
@@ -8436,7 +8616,7 @@ function outOfHearts() {   // 하트를 모두 잃음 → 코인으로 이어하
   // (예전엔 2.6초 뒤 저절로 다시 시작했지만, 레벨 선택 버튼을 누를 수 있게 이제는 직접 고름)
 }
 // 🪙 이어하기: 코인을 내고 하트를 다시 가득 채워 떨어진 자리 근처에서 계속
-const CONTINUE_COST = 20;
+const CONTINUE_COST = 50;
 function continueRun() {
   if (state !== 'failed' || (save.coins || 0) < CONTINUE_COST) return;
   save.coins -= CONTINUE_COST; persist(); updateCoinsHud(true);
@@ -9029,7 +9209,11 @@ function animateDuck(dt) {
       u.bob.rotation.x = 0.1 + Math.sin(elapsed * 7) * 0.05;   // 앞으로 살짝 숙이고 콕콕
       u.bob.rotation.z = Math.sin(elapsed * 0.9 + 1) * 0.1;
       ripT -= dt;
-      if (ripT <= 0) { ripT = 0.5; spawnRipple(duck.position.x, P.y, duck.position.z, sc * 1.3); }
+      if (ripT <= 0) {   // 물결이 물길 밖(난간·땅 위)까지 퍼지지 않게, 오리에서 물가까지 거리에 맞춰 크기를 줄임 (좁은 길: 레벨 60 어려움)
+        ripT = 0.5;
+        const edge = Math.max(0.2, s0.w - Math.abs((P.lat || 0) + lt) - 0.05);
+        spawnRipple(duck.position.x, P.y, duck.position.z, Math.min(sc * 1.3, edge / 1.3));
+      }
     }
     if (state === 'win' || P.air || P.held) {   // 점프 중엔 파닥파닥
       const flap = Math.sin(elapsed * 22) * 0.8;
@@ -9105,7 +9289,7 @@ function updateLotusHud(bump) {   // 🪷 길 위 연꽃이 있는 레벨: 피�
   if (bump) { el.classList.remove('bump'); void el.offsetWidth; el.classList.add('bump'); }
 }
 function pickBaby(b) {
-  b.state = 'follow'; b.mark.visible = false; babyGot++;
+  b.state = 'follow'; b.mark.visible = false; babyGot++; meet('baby', 0.8);
   Sfx.quack(1.7); setTimeout(() => Sfx.beep(true), 120);
   for (let i = 0; i < 6; i++) spawnSprite(heartTex, b.x, b.y + 0.8, b.z, (Math.random() - 0.5) * 2, 2 + Math.random() * 2, (Math.random() - 0.5) * 2, 0.35, 0.9);
   updateBabyHud();
@@ -9237,7 +9421,7 @@ function tick(dt) {
   } else acc = 0;
   if (world && world.race && world.race.st === 'run' && state !== 'playing' && state !== 'paused') endRace(false, true);
   if (world && world.sling) updateSlingBands(world.sling, dt);
-  updateRacers(dt); updateSurfRace(dt); updateWaveZone(dt); updateFeatures(dt); updateArena(dt); updateTrackBalloons(dt); updateRings(dt); updateWaves(dt); updateIcebergs(dt); updateEagle(dt); updateLurker(dt); updateSpring(dt); updateGimmicks(dt); updateBoss(dt);   // 레이스 중 물에 빠지면 진 걸로
+  updateRacers(dt); updateSurfRace(dt); updateWaveZone(dt); updateFeatures(dt); updateArena(dt); updateTrackBalloons(dt); updateGifts(dt); updateHomeKids(dt); stickerScan(dt); updateRings(dt); updateWaves(dt); updateIcebergs(dt); updateEagle(dt); updateLurker(dt); updateSpring(dt); updateGimmicks(dt); updateBoss(dt);   // 레이스 중 물에 빠지면 진 걸로
 
   if (state === 'falling' || state === 'respawning') timeT += dt;   // 떨어진 동안에도 시간은 흐름
   if (state === 'playing' || state === 'falling' || state === 'respawning') {   // ⏱ 누적 플레이 시간 (10초마다 저장)
@@ -9467,7 +9651,7 @@ function tick(dt) {
 // ---------- UI ----------
 function show(id) {
   $('#btnFinalResult').classList.add('hidden');
-  for (const s of ['#title', '#levels', '#popup', '#wardrobe', '#shop']) $(s).classList.toggle('hidden', s !== id);
+  for (const s of ['#title', '#levels', '#popup', '#wardrobe', '#shop', '#book']) $(s).classList.toggle('hidden', s !== id);
   $('#hudHearts').style.visibility = id === '#popup' && (state === 'paused' || state === 'win') ? 'hidden' : '';   // 일시정지·결과 화면에선 남은 하트 숨김
   $('#raceBar').style.visibility = id ? 'hidden' : '';   // 팝업·메뉴 화면 위로 레이스 상태바가 나오지 않게
 }
@@ -10385,6 +10569,7 @@ function chaseOk() {   // 지금 쫓아오기 시작해도 되는지 (점프·�
 function startChase(e) {
   e.phase = 'chase'; e.t = 0;
   Sfx[e.kind](); showToast(t(e.cfg.warn), 1800);
+  meet(e.kind, 2.2);
 }
 function updatePerch(e, dt) {   // 🪵 기둥 위: 앉아 있기 → 쳐다보기 → 날아오르기
   const g = e.g, ud = g.userData, S = world.samples, ps = S[e.pi], sc = ud.sc;
@@ -10659,6 +10844,7 @@ function updateLurker(dt) {
     if (!lurkClear(P.idx, LURK_AHEAD * 0.7)) return;   // 늦게 시작하게 됐는데 바로 앞에 점프대가 있으면 그 뒤로 미룸
     L.phase = 'stalk'; L.t = 0; L.dist = LURK_START; L.alpha = 0; sh.visible = false;
     Sfx.lurk(); showToast(t('lurkWarn'), 1800);
+    meet(L.kind, 2.2);
   }
   if (L.phase === 'stalk' || L.phase === 'sink') {   // 🫧 물속 그림자가 오리 뒤를 따라 헤엄침
     if (L.phase === 'stalk') {
@@ -11226,9 +11412,7 @@ function renderSettings() {
   row(t('setSfx'), [[true, t('setOn')], [false, t('setOff')]], !Sfx.isMuted(), v => { Sfx.init(); Sfx.setMuted(!v); syncMute(); });
   row(t('setMusic'), [[true, t('setOn')], [false, t('setOff')]], Sfx.isMusicOn(), v => Sfx.setMusic(v));
   row(t('setVibrate'), [[true, t('setOn')], [false, t('setOff')]], vibOn, v => setVibrate(v));
-  row(t('setQuality'), [['auto', t('qAuto')], ['2', t('qHigh')], ['1', t('qMid')], ['0', t('qLow')]], qualityMode, v => setQualityMode(v));   // 🖼️ 화질
-  body.lastChild.classList.add('wrap');   // (버튼이 넷이라 좁은 화면·영어에선 버튼 줄이 아래로 내려감)
-  { const n = document.createElement('div'); n.className = 'set-note'; n.textContent = t('qNote'); body.appendChild(n); }
+  row(t('setQuality'), [['auto', t('qAuto')], ['2', t('qHigh')], ['0', t('qLow')]], qualityMode, v => setQualityMode(v));   // 🖼️ 화질 (보통은 자동이 알아서 씀)
   if (gyroAvailable) row(t('setControl'), [['gyro', t('ctrlTilt')], ['joy', t('ctrlStick')]], controlMode, v => { setControlMode(v); joyZone.classList.add('hidden'); });   // (기울기를 못 쓰는 기기에선 조이스틱만이라 안 보임)
   const pt = document.createElement('div');   // ⏱ 누적 플레이 시간
   pt.className = 'play-time'; pt.textContent = t('playTime', save.playTime || 0); body.appendChild(pt);
@@ -11237,7 +11421,11 @@ function renderSettings() {
   lb.onclick = () => { Sfx.click(); setView = 'lic'; renderSettings(); };
   const pp = document.createElement('a');   // 🔒 개인정보처리방침 (앱에선 휴대폰 브라우저로 열림)
   pp.className = 'privacy-link'; pp.href = PRIVACY_URL; pp.target = '_blank'; pp.rel = 'noopener'; pp.textContent = t('privacy');
-  links.append(lb, pp); body.appendChild(links);
+  const rate = document.createElement('a');   // ⭐ 평점·리뷰: 플레이 스토어 앱 페이지로
+  rate.className = 'rate-link'; rate.href = STORE_URL; rate.target = '_blank'; rate.rel = 'noopener'; rate.textContent = t('rateApp');
+  rate.onclick = () => Sfx.click();
+  const rn = document.createElement('div'); rn.className = 'set-note rate-note'; rn.textContent = t('rateNote');
+  links.append(rate, rn, lb, pp); body.appendChild(links);
   const ver = document.createElement('div'); ver.className = 'app-ver';   // ℹ️ 앱 버전 (앱에선 안드로이드가 알려 주는 versionName·versionCode)
   ver.textContent = appVersion ? t('appVersion', appVersion.version, appVersion.build) : t('appVersionWeb');
   body.appendChild(ver);
@@ -11308,14 +11496,6 @@ let thumbKit = null;
 function lookThumb(l) {
   if (lookThumbCache[l.id] !== undefined) return lookThumbCache[l.id];
   try {
-    if (!thumbKit) {
-      const sc = new THREE.Scene();
-      sc.add(new THREE.HemisphereLight(0xffffff, 0xb8d8c0, 0.8));
-      const dl = new THREE.DirectionalLight(0xfff4e0, 0.75); dl.position.set(-1.5, 3, -3); sc.add(dl);
-      const cv = document.createElement('canvas'); cv.width = cv.height = LOOK_TH;
-      thumbKit = { sc, cam: new THREE.PerspectiveCamera(28, 1, 0.01, 60), rt: new THREE.WebGLRenderTarget(LOOK_TH, LOOK_TH), buf: new Uint8Array(LOOK_TH * LOOK_TH * 4), cv };
-    }
-    const { sc, cam, rt, buf, cv } = thumbKit;
     let obj, dir = V(0.45, 0.35, -1);   // 기본: 오리 얼굴 쪽(-z)에서 살짝 옆·위
     if (l.slot === 'color') obj = makeDuck({ scale: 1, body: 0xe39b17, wing: 0xb87708, bill: 0xff6f1a });   // ✨ 황금 오리
     else if (l.slot === 'fx') {   // 🌈💕 물보라: 실제 물방울 색으로 부채꼴 물보라
@@ -11335,30 +11515,190 @@ function lookThumb(l) {
       else if (l.slot === 'face') dir = V(0.25, 0.15, -1);   // 안경은 거의 정면
       else dir = V(0.45, 0.4, -1);   // 머리 장식·모자: 앞에서 살짝 옆·위
     }
-    sc.add(obj); obj.updateMatrixWorld(true);
-    const box = new THREE.Box3(), tb = new THREE.Box3();   // 보이는 메쉬만으로 테두리 상자 (숨긴 것까지 넣으면 가운데가 어긋남)
-    obj.traverseVisible(o => { if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
-    if (box.isEmpty()) box.setFromObject(obj);
-    const ctr = box.getCenter(V(0, 0, 0));
-    dir.normalize();
-    // 상자 꼭짓점 8개를 카메라 방향으로 투영해서 가장 넓게 퍼진 쪽까지 칸 안에 들어오는 거리 (예전엔 대각선의 70% 만 맞춰서 리본·안경처럼 옆으로 넓은 것은 양옆이 잘렸음)
-    const right = V(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right), tn = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 0.9;   // 0.9: 가장자리에 살짝 여백
-    let dist = 0.1;
-    for (let k = 0; k < 8; k++) {
-      const q = V(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(ctr);
-      dist = Math.max(dist, Math.max(Math.abs(q.dot(right)), Math.abs(q.dot(up))) / tn + q.dot(dir));
-    }
-    cam.position.copy(ctr).addScaledVector(dir, dist); cam.lookAt(ctr); cam.near = dist / 50; cam.far = dist * 4; cam.updateProjectionMatrix();
-    const prevRT = renderer.getRenderTarget(), prevCol = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
-    renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
-    renderer.readRenderTargetPixels(rt, 0, 0, LOOK_TH, LOOK_TH, buf);
-    renderer.setRenderTarget(prevRT); renderer.setClearColor(prevCol, prevA);
-    sc.remove(obj);
-    const g = cv.getContext('2d'), img = g.createImageData(LOOK_TH, LOOK_TH), row = LOOK_TH * 4;
-    for (let y = 0; y < LOOK_TH; y++) img.data.set(buf.subarray((LOOK_TH - 1 - y) * row, (LOOK_TH - y) * row), y * row);   // 위아래 뒤집기
-    g.clearRect(0, 0, LOOK_TH, LOOK_TH); g.putImageData(img, 0, 0);
-    return (lookThumbCache[l.id] = cv.toDataURL('image/png'));
+    return (lookThumbCache[l.id] = renderThumb(obj, dir));
   } catch (e) { return (lookThumbCache[l.id] = null); }   // 그리기에 실패하면 예전 이모지로
+}
+// 🖼️ 3D 물체 하나를 투명 배경 PNG(dataURL)로: dir 쪽에서 바라보고 칸에 꽉 차게 (꾸미기·📒 친구 도감 스티커)
+function renderThumb(obj, dir) {
+  if (!thumbKit) {
+    const sc = new THREE.Scene();
+    sc.add(new THREE.HemisphereLight(0xffffff, 0xb8d8c0, 0.8));
+    const dl = new THREE.DirectionalLight(0xfff4e0, 0.75); dl.position.set(-1.5, 3, -3); sc.add(dl);
+    const cv = document.createElement('canvas'); cv.width = cv.height = LOOK_TH;
+    thumbKit = { sc, cam: new THREE.PerspectiveCamera(28, 1, 0.01, 60), rt: new THREE.WebGLRenderTarget(LOOK_TH, LOOK_TH), buf: new Uint8Array(LOOK_TH * LOOK_TH * 4), cv };
+  }
+  const { sc, cam, rt, buf, cv } = thumbKit;
+  sc.add(obj); obj.updateMatrixWorld(true);
+  const box = new THREE.Box3(), tb = new THREE.Box3();   // 보이는 메쉬만으로 테두리 상자 (숨긴 것까지 넣으면 가운데가 어긋남)
+  obj.traverseVisible(o => { if (o.isMesh) { if (!o.geometry.boundingBox) o.geometry.computeBoundingBox(); box.union(tb.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld)); } });
+  if (box.isEmpty()) box.setFromObject(obj);
+  const ctr = box.getCenter(V(0, 0, 0));
+  dir.normalize();
+  // 상자 꼭짓점 8개를 카메라 방향으로 투영해서 가장 넓게 퍼진 쪽까지 칸 안에 들어오는 거리 (예전엔 대각선의 70% 만 맞춰서 리본·안경처럼 옆으로 넓은 것은 양옆이 잘렸음)
+  const right = V(0, 1, 0).cross(dir).normalize(), up = dir.clone().cross(right), tn = Math.tan(THREE.MathUtils.degToRad(cam.fov / 2)) * 0.9;   // 0.9: 가장자리에 살짝 여백
+  let dist = 0.1;
+  for (let k = 0; k < 8; k++) {
+    const q = V(k & 1 ? box.max.x : box.min.x, k & 2 ? box.max.y : box.min.y, k & 4 ? box.max.z : box.min.z).sub(ctr);
+    dist = Math.max(dist, Math.max(Math.abs(q.dot(right)), Math.abs(q.dot(up))) / tn + q.dot(dir));
+  }
+  cam.position.copy(ctr).addScaledVector(dir, dist); cam.lookAt(ctr); cam.near = dist / 50; cam.far = dist * 4; cam.updateProjectionMatrix();
+  const prevRT = renderer.getRenderTarget(), prevCol = renderer.getClearColor(new THREE.Color()), prevA = renderer.getClearAlpha();
+  renderer.setRenderTarget(rt); renderer.setClearColor(0x000000, 0); renderer.clear(); renderer.render(sc, cam);
+  renderer.readRenderTargetPixels(rt, 0, 0, LOOK_TH, LOOK_TH, buf);
+  renderer.setRenderTarget(prevRT); renderer.setClearColor(prevCol, prevA);
+  sc.remove(obj);
+  const g = cv.getContext('2d'), img = g.createImageData(LOOK_TH, LOOK_TH), row = LOOK_TH * 4;
+  for (let y = 0; y < LOOK_TH; y++) img.data.set(buf.subarray((LOOK_TH - 1 - y) * row, (LOOK_TH - y) * row), y * row);   // 위아래 뒤집기
+  g.clearRect(0, 0, LOOK_TH, LOOK_TH); g.putImageData(img, 0, 0);
+  return cv.toDataURL('image/png');
+}
+// ---------- 📒 친구 도감: 코스에서 처음 만난 친구·천적·보스를 스티커로 모음 (새 스티커마다 코인 +3) ----------
+// from: 처음 나오는 레벨 (못 만난 스티커에 "레벨 N~" 힌트), mk: 스티커 그림으로 그릴 3D 모델
+const STICKERS = [
+  { id: 'mom', grp: 'friend', from: 1, icon: '🦆', mk: () => makeDuck({ scale: 1, bow: true, body: 0xfff3c4, wing: 0xf5dc8c }) },
+  { id: 'baby', grp: 'friend', from: 5, icon: '🐥', mk: () => makeDuck({ scale: 1 }) },
+  { id: 'grebe', grp: 'friend', from: 2, icon: '🐦', mk: () => makeSwimBird('grebe') },
+  { id: 'swan', grp: 'friend', from: 2, icon: '🦢', mk: () => makeSwimBird('swan') },
+  { id: 'goose', grp: 'friend', from: 2, icon: '🪿', mk: () => makeSwimBird('goose') },
+  { id: 'mandarin', grp: 'friend', from: 2, icon: '🦆', mk: () => makeSwimBird('mandarin') },
+  { id: 'frog', grp: 'friend', from: 4, icon: '🐸', mk: () => makeFrog() },
+  { id: 'butterfly', grp: 'friend', from: 40, icon: '🦋', mk: () => makeButterfly(1) },
+  { id: 'firefly', grp: 'friend', from: 40, icon: '✨', night: true, mk: () => makeFirefly() },
+  { id: 'catfish', grp: 'foe', top: true, from: 12, icon: '🐟', mk: () => makeLurker('catfish') },
+  { id: 'crow', grp: 'foe', top: true, from: 20, icon: '🐦‍⬛', mk: () => makeBird('crow') },
+  { id: 'eagle', grp: 'foe', top: true, from: 20, icon: '🦅', mk: () => makeBird('eagle') },
+  { id: 'crab', grp: 'foe', top: true, from: 30, icon: '🦀', mk: () => makeCrab() },
+  { id: 'vulture', grp: 'foe', top: true, from: 31, icon: '🦅', mk: () => makeVulture() },
+  { id: 'croc', grp: 'foe', top: true, from: 38, icon: '🐊', mk: () => makeLurker('croc') },
+  ...['catfish', 'flood', 'boulder', 'eagle', 'croc', 'glacier'].map((k, i) => ({ id: 'boss_' + k, grp: 'boss', from: (i + 1) * 10, icon: BOSS_ICON[k], top: k === 'catfish' || k === 'croc' || k === 'eagle', mk: () => makeBossVisual(k, 1.4) })),
+];
+const STICKER_GRPS = ['friend', 'foe', 'boss'];
+const stickerThumbCache = {};
+function stickerThumb(st) {
+  if (stickerThumbCache[st.id] !== undefined) return stickerThumbCache[st.id];
+  try {
+    const obj = st.mk();
+    obj.traverse(o => { if (o.isSprite) o.visible = false; });   // (그림자·빛 번짐 스프라이트는 빼고 몸만)
+    return (stickerThumbCache[st.id] = renderThumb(obj, st.top ? V(1, 1.1, -0.55) : V(0.75, 0.4, -1)));   // 얼굴(-z) 쪽에서 비스듬히 (납작한 물고기·새는 위에서 내려다보게)
+  } catch (e) { return (stickerThumbCache[st.id] = null); }
+}
+const stickerHas = id => !!(save.stickers && save.stickers[id]);
+let stickerQ = [], stickerShowT = 0, stickerNew = {};
+// 처음 만나면 스티커를 붙이고 위에서 카드가 쏙 (보스처럼 이름 배너가 먼저 뜨는 건 delay 만큼 늦게)
+function meet(id, delay = 0) {
+  if (stickerHas(id)) return;
+  const st = STICKERS.find(s => s.id === id); if (!st) return;
+  (save.stickers = save.stickers || {})[id] = Date.now();
+  save.coins = (save.coins || 0) + 3; persist(); updateCoinsHud(true);
+  stickerNew[id] = true;
+  cardToast(() => stickerThumb(st), t('stkNew'), stickerName(st) + '  🪙+3', delay, 2.6, st.icon);
+}
+// 위에서 쏙 내려오는 카드 (📒 새 스티커 · 🎅 선물): 차례로 하나씩
+function cardToast(src, title, text, delay = 0, dur = 2.6, icon = '') { stickerQ.push({ src, title, text, at: elapsed + delay, dur, icon }); }
+function stickerName(st) { return t('stk_' + st.id); }
+function updateStickerToast(dt) {
+  const el = $('#stickerToast');
+  if (stickerShowT > 0) { stickerShowT -= dt; if (stickerShowT <= 0) el.classList.add('hidden'); return; }
+  const q = stickerQ[0]; if (!q || elapsed < q.at) return;
+  stickerQ.shift();
+  const src = q.src(), img = el.querySelector('img');
+  img.style.display = src ? '' : 'none'; if (src) img.src = src;
+  el.querySelector('b').textContent = q.title;
+  el.querySelector('span').textContent = (src || !q.icon ? '' : q.icon + ' ') + q.text;
+  el.classList.remove('hidden'); el.style.animation = 'none'; void el.offsetWidth; el.style.animation = '';
+  stickerShowT = q.dur;
+  Sfx.power(); setTimeout(() => Sfx.beep(true), 140);
+}
+// 가까이 지나가면 만난 걸로 치는 친구들 (개구리·꽃게·물새): 0.3초마다 둘러봄
+let stickerScanT = 0;
+function stickerScan(dt) {
+  updateStickerToast(dt);
+  if (state !== 'playing' || !world || (stickerScanT -= dt) > 0) return;
+  stickerScanT = 0.3;
+  const near = (o, r) => (o.x - P.x) ** 2 + (o.z - P.z) ** 2 < r * r;
+  for (const f of world.frogs || []) if (f.g && near(f.g.position, 5)) { meet('frog'); break; }
+  for (const c of world.crabs || []) if (c.g && near(c.g.position, 5)) { meet('crab'); break; }
+  for (const b of world.swimBirds || []) if (b.g && near(b.g.position, 5.5)) meet(b.kind === 'mandarinF' ? 'mandarin' : b.kind);
+}
+// 📒 도감 화면
+function openBook() {
+  renderBook(); show('#book');
+  $('#book .book-panel').scrollTop = 0;
+}
+function renderBook() {
+  const got = STICKERS.filter(s => stickerHas(s.id)).length;
+  $('#bookSub').innerHTML = t('bookSub', got, STICKERS.length) + `<br><span class="book-kids">${t('bookKids', babyTotal())}</span>`;
+  const box = $('#bookList'); box.innerHTML = '';
+  for (const grp of STICKER_GRPS) {
+    const h = document.createElement('div'); h.className = 'book-cat'; h.textContent = t('bookGrp_' + grp); box.appendChild(h);
+    const grid = document.createElement('div'); grid.className = 'book-grid'; box.appendChild(grid);
+    for (const st of STICKERS.filter(s => s.grp === grp)) {
+      const has = stickerHas(st.id), src = stickerThumb(st), d = document.createElement('div');
+      d.className = 'stk' + (has ? ' got' : '') + (stickerNew[st.id] ? ' new' : '');
+      d.innerHTML = (src ? `<img src="${src}" alt="">` : `<span class="stk-emo">${st.icon}</span>`) +
+        `<span class="stk-name">${has ? stickerName(st) : '???'}</span>` +
+        `<span class="stk-sub">${has ? '✔' : t('stkFrom', st.from) + (st.night ? ' 🌙' : '')}</span>`;
+      grid.appendChild(d);
+    }
+  }
+  stickerNew = {};
+}
+// ---------- 🐥 구해 준 아기 오리들이 마지막 레벨 내 집 연못에 모여 놂 ----------
+const babyTotal = () => Object.values(save.babyBest || {}).reduce((a, v) => a + (v || 0), 0);
+const HOME_KIDS_MAX = 12;   // (많아도 연못에는 이만큼만: 4마리씩 3줄. 모은 수는 집 앞 팻말에)
+function recordBabies(key) {   // 이번 판에 데려온 아기 수가 그 레벨 최고 기록보다 많으면 늘어난 만큼 집으로
+  if (!babyGot) return 0;
+  const B = save.babyBest = save.babyBest || {}, was = B[key] || 0;
+  if (babyGot <= was) return 0;
+  B[key] = babyGot; persist();
+  return babyGot - was;
+}
+function buildHomeKids(w) {
+  w.homeKids = [];
+  const ctx = w.homeCtx; if (!ctx || !ctx.home) return;
+  const total = babyTotal(), n = Math.min(HOME_KIDS_MAX, total); if (!n) return;
+  w.group.add(makeKidsSign(ctx, total));   // 🪧 집 앞 팻말: 🐥 × 모은 수
+  const groups = Math.ceil(n / 4);   // 네 마리씩 한 줄로 연못을 빙글빙글 (줄마다 다른 반지름·빠르기·방향)
+  for (let k = 0; k < n; k++) {
+    const gi = k % groups, pos = Math.floor(k / groups);
+    const d = makeDuck({ scale: 0.44 }); w.group.add(d);
+    const r = Math.min(ctx.PR - 0.8, 1.7 + (gi % 3) * 0.95);
+    w.homeKids.push({ d, r, w: (0.17 + (gi % 4) * 0.035) * (gi % 2 ? -1 : 1), a0: gi * 2.1 - pos * 0.6 / r * (gi % 2 ? -1 : 1), ph: k * 0.9, x: null, z: null, yaw: 0 });
+  }
+}
+function makeKidsSign(ctx, total) {   // 🪧 나무 팻말 (말뚝 + 판, 앞뒤에 "🐥 × N")
+  const g = new THREE.Group(), a = ctx.momA + 0.36, r = ctx.PR + 0.5;
+  g.position.set(ctx.c.x + Math.cos(a) * r, ctx.EY, ctx.c.z + Math.sin(a) * r);
+  g.rotation.y = Math.atan2(ctx.c.x - g.position.x, ctx.c.z - g.position.z);   // 연못 쪽을 바라봄
+  g.scale.setScalar(1.4);   // (집과 같은 크기 비율)
+  sm(g, decoGeo.cyl, 0x7a4a26, 0, 0.42, 0, 0.05, 0.84, 0.05);
+  addOutlined(g, BOX, toon(0xd9a066), V(0, 0.88, 0), V(0.86, 0.42, 0.06), true, 0.02);
+  const tex = canvasTex(256, 128, (c, W, H) => {
+    c.fillStyle = '#e8b878'; c.fillRect(0, 0, W, H);
+    c.strokeStyle = 'rgba(120,70,30,.35)'; c.lineWidth = 3; for (let y = 30; y < H; y += 34) { c.beginPath(); c.moveTo(6, y); c.lineTo(W - 6, y); c.stroke(); }   // 나뭇결
+    c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = 'bold 74px sans-serif'; c.fillStyle = '#5a3a1a';
+    c.fillText('🐥×' + total, W / 2, H / 2 + 4);
+  });
+  for (const sd of [1, -1]) {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.38), new THREE.MeshBasicMaterial({ map: tex }));
+    m.position.set(0, 0.88, sd * 0.032); if (sd < 0) m.rotation.y = Math.PI; g.add(m);
+  }
+  return g;
+}
+function updateHomeKids(dt) {
+  const K = world && world.homeKids; if (!K || !K.length) return;
+  const c = world.pondC;
+  for (const h of K) {
+    const a = h.a0 + elapsed * h.w, r = h.r + Math.sin(elapsed * 0.7 + h.ph) * 0.15;
+    const tg = pondAvoid({ x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r }, 0.3);
+    if (h.x === null) { h.x = tg.x; h.z = tg.z; }
+    const px = h.x, pz = h.z, f = damp(3, dt);
+    h.x += (tg.x - h.x) * f; h.z += (tg.z - h.z) * f;
+    const vx = h.x - px, vz = h.z - pz;
+    if (vx * vx + vz * vz > 1e-9) { let d = Math.atan2(-vx, -vz) - h.yaw; d = Math.atan2(Math.sin(d), Math.cos(d)); h.yaw += d * damp(5, dt); }
+    h.d.position.set(h.x, c.y, h.z); h.d.rotation.y = h.yaw;
+    cuteIdle(h.d, dt, elapsed + h.ph);
+  }
 }
 function lookIconHtml(l, locked) {
   const src = lookThumb(l);
@@ -11406,6 +11746,8 @@ $('#wdPop').onclick = e => { if (e.target.id === 'wdPop') { Sfx.click(); closeLo
 $('#btnWdPopClose').onclick = () => { Sfx.click(); closeLookPop(); };
 $('#btnWardrobe').onclick = () => { Sfx.click(); openWardrobe(); };
 $('#btnShop').onclick = () => { Sfx.click(); openShop(); };
+$('#btnBook').onclick = () => { Sfx.click(); openBook(); };
+$('#btnBookBack').onclick = () => { Sfx.click(); openLevels(); };
 $('#btnShopBack').onclick = () => closeShop();
 $('#btnWardrobeBack').onclick = () => { Sfx.click(); closeLookPop(); if (wdFromTitle) { state = 'levels'; showTitleScene(); } openLevels(); };
 $('#btnPause').onclick = () => { Sfx.click(); pauseGame(); };
@@ -11426,6 +11768,7 @@ syncMute();
     if (state === 'paused') { const b = document.querySelector('#popButtons button'); if (b) b.click(); return; }   // 계속하기
     if (state === 'wardrobe') { if (wdPopCat) closeLookPop(); else $('#btnWardrobeBack').click(); return; }
     if (state === 'shop') { closeShop(); return; }
+    if (!$('#book').classList.contains('hidden')) { $('#btnBookBack').click(); return; }
     if (state === 'levels') { $('#btnBackTitle').click(); return; }
     if (state === 'title') App.exitApp();
     // 도착·실패 화면에선 아무것도 안 함 (실수로 앱이 꺼지지 않게)
@@ -11455,5 +11798,5 @@ showTitleScene();
 requestAnimationFrame(frame);
 
 // 디버그/테스트용 훅
-if (DEV_BUILD) window.__duck = { P, get state() { return state; }, get noSave() { return noSave; }, set noSave(v) { noSave = !!v; }, startLevel, LEVELS, input, keys, tick, respawn, get heartItem() { return heartItem; }, get hearts() { return hearts; }, get shieldT() { return shieldT; }, get world() { return world; }, get duck() { return duck; }, camera, renderer, scene, THREE, applyLook, get save() { return save; }, get iceberg() { return iceberg; }, get eagle() { return eagle; }, get lurker() { return lurker; }, resetLurker, setIceT(v) { iceT = v; }, get quality() { return quality; }, setQuality, perf };
+if (DEV_BUILD) window.__duck = { P, get state() { return state; }, get noSave() { return noSave; }, set noSave(v) { noSave = !!v; }, startLevel, LEVELS, input, keys, tick, respawn, get heartItem() { return heartItem; }, get hearts() { return hearts; }, get shieldT() { return shieldT; }, get world() { return world; }, get duck() { return duck; }, camera, renderer, scene, THREE, applyLook, get save() { return save; }, get iceberg() { return iceberg; }, get eagle() { return eagle; }, get lurker() { return lurker; }, resetLurker, setIceT(v) { iceT = v; }, get quality() { return quality; }, setQuality, perf, meet, xmasGreet, openBook, openShop, isXmas, get babyGot() { return babyGot; }, set babyGot(v) { babyGot = v; }, recordBabies };
 })();
