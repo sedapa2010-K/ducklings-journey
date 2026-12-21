@@ -35,6 +35,7 @@
   <div id="hudBalloons" class="hidden">🪷 0/8</div>   <!-- 🪷 연꽃 공터 안에서만: 피운 연꽃 수 -->
   <div id="hudHearts"></div>
   <div id="hudCoins">🪙 0</div>
+  <div id="hudSnow" class="hidden">❄️ 0</div>   <!-- ❄️ 겨울(12~2월): 모은 눈송이 -->
   <div id="hudShield" class="hidden">🛡️ 5</div>
   <div id="raceBar" class="race-bar hidden"><div class="rb-track"><span id="rbMe" class="rb-icon">🐤</span><span id="rbRival" class="rb-icon">😎</span><span class="rb-flag">🏁</span></div></div>
   <div id="hint" class="hint hidden"></div>
@@ -75,6 +76,7 @@
     <div class="level-pager"><button id="pgPrev" data-i18n-aria="prevPage" aria-label="이전 페이지">◀</button><span id="pgLabel">1 ~ 20</span><button id="pgNext" data-i18n-aria="nextPage" aria-label="다음 페이지">▶</button></div>
     <div id="levelGrid" class="level-grid"></div>
     <div id="raceRow" class="race-row"></div>
+    <div id="sledRow" class="race-row hidden"></div>   <!-- ❄️🛷 겨울 한정 눈썰매 레이스 -->
     <div class="levels-bottom">
       <button id="btnBackTitle" class="ghost-btn" data-i18n="back">← 메인으로</button>
       <button id="btnBook" class="pill-btn book-btn" data-i18n-aria="book" aria-label="친구 도감">📒</button>
@@ -97,7 +99,7 @@
 <!-- 📒 친구 도감: 코스에서 만난 친구·천적·보스 스티커 -->
 <section id="book" class="screen hidden">
   <div class="panel book-panel">
-    <h2 data-i18n="bookTitle">📒 친구 도감</h2>
+    <h2 data-i18n="bookTitle">친구 도감</h2>
     <div id="bookSub" class="wd-next"></div>
     <div id="bookList"></div>
     <button id="btnBookBack" class="ghost-btn" data-i18n="toLevels">← 레벨 선택</button>

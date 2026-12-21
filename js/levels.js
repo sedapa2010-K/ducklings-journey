@@ -677,8 +677,33 @@ function courseOverlaps(def, checkPond = true) {
     const drop = pieces.reduce((a, p) => a + (p.drop || 0), 0);
     return { race: k, rivals: k, waveRace: true, no: 10 * k - 1, theme: 'day', lakeY: +(-drop - 2.5).toFixed(2), flow: 3.4, width: 7.6, cross: 0, slope: SLOPE, pieces };
   }
-  const RACE_BASE = 100, RACE_N = 6, raceCache = {};
+  // ❄️🛷 눈썰매 레이스 (레이스 7 · 겨울 12~2월에만 열림): 눈 덮인 비탈을 썰매로 쭉 내려감. 도착 순서로 순위 (보통 레이스와 같음)
+  //   폭포·절벽·나선 없이 완만한 내리막 굽이 + 눈 언덕 점프대. 다른 레이스와 다른 시드라 레이스 1~6 코스는 그대로
+  const SLED_RACES = [7];
+  function buildSledRace(k, rng) {
+    const SLOPE = 0.2, LEN = 440;
+    const SS = len => ({ t: 'S', len: +len.toFixed(2), walls: 'both', slide: true, drop: +(len * SLOPE).toFixed(2) });
+    const SC = (ang, R) => SL(ang, R, Math.abs(ang) * Math.PI / 180 * R * SLOPE);
+    const JR = () => ({ t: 'J', len: 6.2, ramp: 2.6, gap: 3.6, h: 1.3, walls: 'both', jet: true });   // 🦘 눈 언덕 점프대 (보통 레이스와 같은 모양)
+    const pieces = [S(12, 'both'), SS(8)];
+    let heading = 0, len = 20, turns = 0;
+    while (len < LEN) {
+      const sg = heading > 30 ? -1 : heading < -30 ? 1 : rng() < 0.5 ? 1 : -1;
+      const ang = Math.round(35 + rng() * 40), R = +(9 + rng() * 6).toFixed(1), run = 5 + rng() * 9;
+      pieces.push(SC(sg * ang, R), SS(run));
+      heading += sg * ang; len += ang * Math.PI / 180 * R + run;
+      if (++turns % 3 === 0 && len < LEN - 30) { pieces.push(S(3, 'both'), JR(), S(3, 'both'), SS(6)); len += 18.2; }   // 굽이 셋마다 점프대
+    }
+    pieces.push(S(10, 'both'));
+    const drop = pieces.reduce((a, p) => a + (p.drop || 0), 0);
+    return { race: k, rivals: 4, sled: true, no: 59, theme: 'day', lakeY: +(-drop - 2.5).toFixed(2), flow: 3.4, width: 5.2, cross: 0, pieces };
+  }
+  const RACE_BASE = 100, RACE_N = 7, raceCache = {};
   function genRace(k) {
+    if (SLED_RACES.includes(k)) for (let attempt = 0; attempt < 60; attempt++) {
+      const cand = buildSledRace(k, seeded(k * 6007 + 31 + attempt * 104729));
+      if (!courseOverlaps(cand)) return cand;
+    }
     if (WAVE_RACES.includes(k)) for (let attempt = 0; attempt < 40; attempt++) {
       const cand = buildWaveRace(k, seeded(k * 5003 + 11 + attempt * 104729));
       if (!courseOverlaps(cand)) return cand;

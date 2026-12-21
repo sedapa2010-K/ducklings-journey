@@ -15,6 +15,13 @@
 # 출시용 서명 키 (저장소에 절대 넣지 말 것 · 잃어버리면 앱 업데이트 불가 → 따로 백업):
 #   C:\Users\leejj\android-build\upload-keystore.jks
 #   C:\Users\leejj\android-build\keystore.properties   (storeFile / storePassword / keyAlias / keyPassword)
+#
+# 📺 광고 (AdMob 전면 광고) ID: C:\Users\leejj\android-build\admob.properties
+#   appId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY          (AdMob 앱 ID: 물결 ~ 이 들어간 것)
+#   interstitialId=ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ (전면 광고 단위 ID: 빗금 / 이 들어간 것)
+#   childDirected=true                                     (어린이 대상 광고 설정 · 기본 true)
+#   테스트 APK 는 이 파일과 상관없이 항상 Google 테스트 광고를 씀 (실제 광고를 직접 누르면 계정 정지 위험).
+#   출시용 AAB 는 이 파일이 없으면 빌드를 멈춤.
 # =====================================================================
 set -euo pipefail
 
@@ -42,6 +49,20 @@ EOF
   exit 1
 fi
 
+# 📺 AdMob ID 읽기 (테스트 APK = Google 테스트 광고 ID)
+ADMOB_PROPS="$TOOLS/admob.properties"
+prop() { { grep -E "^$1=" "$ADMOB_PROPS" 2>/dev/null || true; } | head -1 | cut -d= -f2- | tr -d '\r ' ; }   # (파일이 없어도 멈추지 않게)
+ADMOB_CHILD="$(prop childDirected)"; [ -z "$ADMOB_CHILD" ] && ADMOB_CHILD=true
+if [ "$MODE" = "release" ]; then
+  ADMOB_APP="$(prop appId)"; ADMOB_INTER="$(prop interstitialId)"; ADMOB_TEST=false
+  if [ -z "$ADMOB_APP" ] || [ -z "$ADMOB_INTER" ]; then
+    echo "❌ 광고 ID가 없어요. $ADMOB_PROPS 파일에 appId= 와 interstitialId= 를 적어 주세요 (AdMob 콘솔 → 앱 → 앱 설정 / 광고 단위)."
+    exit 1
+  fi
+else
+  ADMOB_APP="ca-app-pub-3940256099942544~3347511713"; ADMOB_INTER="ca-app-pub-3940256099942544/1033173712"; ADMOB_TEST=true
+fi
+
 echo "1) 게임 파일을 앱 프로젝트로 복사"
 rm -rf "$APP/www" && mkdir -p "$APP/www"
 cp "$SRC/index.html" "$APP/www/"
@@ -51,12 +72,17 @@ if [ "$MODE" != "release" ]; then   # 🧪 테스트용 APK 에만: 모든 레�
   sed -i 's#<script src="js/i18n.js"></script>#<script src="js/test-build.js"></script><script src="js/i18n.js"></script>#' "$APP/www/index.html"
   echo "   (테스트 APK: 모든 레벨·레이스 열림)"
 fi
+# 📺 광고 설정 파일 (game.js 가 window.DUCK_ADS 로 읽음)
+echo "window.DUCK_ADS = { interstitial: '$ADMOB_INTER', testing: $ADMOB_TEST, childDirected: $ADMOB_CHILD };   // build-apk.sh 가 만듦" > "$APP/www/js/ads-config.js"
+sed -i 's#<script src="js/i18n.js"></script>#<script src="js/ads-config.js"></script><script src="js/i18n.js"></script>#' "$APP/www/index.html"
 
 cd "$APP"
 if [ ! -d android ]; then
   echo "2) 안드로이드 프로젝트 처음 만들기"
   npx cap add android
 fi
+# 📺 AdMob 플러그인 (Capacitor 8 용 8.x · cap sync 가 알아서 등록)
+[ -d node_modules/@capacitor-community/admob ] || npm install @capacitor-community/admob@^8.5.1 --save
 echo "3) 앱 프로젝트에 반영 (cap sync) + 아이콘·시작 화면·세로 고정"
 npx cap sync android
 RES="$APP/android/app/src/main/res"
@@ -172,8 +198,11 @@ public class MainActivity extends BridgeActivity {
     }
 }
 EOF
-# 🔒 완전 오프라인 게임이라 인터넷 권한은 뺌
-sed -i '/android.permission.INTERNET/d' "$MAN"
+# 🌐 광고를 받아 오려면 인터넷 권한이 필요 (예전엔 오프라인 게임이라 뺐음: 게임 자체는 여전히 인터넷 없이 됨)
+grep -q 'android.permission.INTERNET' "$MAN" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.INTERNET" />\n</manifest>#' "$MAN"
+# 📺 AdMob 앱 ID (매번 새로 씀: 테스트 APK ↔ 출시용 AAB 가 서로 다른 ID)
+grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$MAN" || sed -i 's#</application>#    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id" />\n    </application>#' "$MAN"
+printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="admob_app_id" translatable="false">%s</string></resources>\n' "$ADMOB_APP" > "$RES/values/admob.xml"
 # 📳 진동 권한 (위험 권한 아님: 설치할 때 따로 묻지 않음)
 grep -q 'android.permission.VIBRATE' "$MAN" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' "$MAN"
 

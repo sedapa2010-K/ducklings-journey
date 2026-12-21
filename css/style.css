@@ -10,6 +10,10 @@
   --pink: #ff9fb6;
   --mint: #8fdcc0;
   --shadow: 0 6px 0 rgba(90, 70, 50, .18), 0 12px 24px rgba(90, 70, 50, .18);
+  /* 휴대폰 상단 알림바·하단 제스처 바 높이. 일부 안드로이드 웹뷰는 env() 값을 0으로 주므로
+     Capacitor(SystemBars)가 넣어 주는 --safe-area-inset-* 값과 비교해 큰 쪽을 씀 */
+  --sat: max(env(safe-area-inset-top, 0px), var(--safe-area-inset-top, 0px));
+  --sab: max(env(safe-area-inset-bottom, 0px), var(--safe-area-inset-bottom, 0px));
 }
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 html, body {
@@ -25,7 +29,7 @@ button { font-family: inherit; color: inherit; cursor: pointer; border: none; }
 /* ---------- screens ---------- */
 .screen {
   position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
-  padding: 16px; padding-top: max(16px, env(safe-area-inset-top));
+  padding: 16px; padding-top: max(16px, var(--sat));
 }
 #title { background: linear-gradient(180deg, rgba(191,230,255,.04), rgba(255,250,240,.1)); }   /* 첫 화면 덮개: 아주 옅게 (색이 바래 보이지 않게) */
 .title-card { text-align: center; animation: float 3s ease-in-out infinite; }
@@ -80,14 +84,14 @@ h1 {
 #hud { position: absolute; inset: 0; pointer-events: none; }
 .hud-top {
   position: absolute; left: 0; right: 0; top: 0; display: flex; align-items: center; gap: 10px;
-  padding: 12px 16px; padding-top: max(12px, env(safe-area-inset-top));
+  padding: 12px 16px; padding-top: max(12px, var(--sat));
 }
 .hud-top > * { pointer-events: auto; }
 .icon-btn {
   width: 46px; height: 46px; border-radius: 50%; background: var(--cream); font-size: 18px; font-weight: bold;
   box-shadow: 0 4px 0 rgba(90,70,50,.2); flex: 0 0 auto;
 }
-.corner-btn { position: absolute; top: max(16px, env(safe-area-inset-top)); right: 16px; }
+.corner-btn { position: absolute; top: max(16px, var(--sat)); right: 16px; }
 .corner-btn.corner-left { right: auto; left: 16px; }
 .hud-info { flex: 1; background: rgba(255,250,240,.88); border-radius: 18px; padding: 6px 12px 8px; box-shadow: 0 4px 0 rgba(90,70,50,.15); min-width: 0; }
 #hudLevel { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -96,7 +100,7 @@ h1 {
 #progDuck { position: absolute; top: 50%; left: 0; transform: translate(-50%, -55%) scaleX(-1); font-size: 18px; }   /* 오른쪽(도착지)을 보게 */
 .prog-goal { position: absolute; right: -22px; top: 50%; transform: translateY(-55%); font-size: 18px; }
 #hudTime {
-  position: absolute; left: 0; right: 0; top: calc(max(12px, env(safe-area-inset-top)) + 64px);
+  position: absolute; left: 0; right: 0; top: calc(max(12px, var(--sat)) + 64px);
   text-align: center; line-height: 1; pointer-events: none;
   font-size: 44px; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: 1px;
   -webkit-text-stroke: 3px var(--ink); paint-order: stroke fill; text-shadow: 0 4px 0 rgba(90,70,50,.35);
@@ -104,10 +108,10 @@ h1 {
 }
 #hudTime.urgent { color: #ff6b81; animation: pulse .5s ease-in-out infinite alternate; }
 @keyframes pulse { to { transform: scale(1.08); } }
-.hud-side { position: absolute; left: 16px; bottom: max(20px, env(safe-area-inset-bottom)); display: flex; flex-direction: column; gap: 8px; }
+.hud-side { position: absolute; left: 16px; bottom: max(20px, var(--sab)); display: flex; flex-direction: column; gap: 8px; }
 .pill-btn { pointer-events: auto; background: rgba(255,250,240,.9); border-radius: 999px; padding: 8px 14px; font-size: 15px; box-shadow: 0 3px 0 rgba(90,70,50,.18); }
 .hint {
-  position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 144px); transform: translateX(-50%);   /* 하트 줄(+112px) 바로 아래: 휴대폰 상단 안전 영역이 있어도 겹치지 않게 */ width: max-content; max-width: calc(100% - 32px);
+  position: absolute; left: 50%; top: calc(max(12px, var(--sat)) + 144px); transform: translateX(-50%);   /* 하트 줄(+112px) 바로 아래: 휴대폰 상단 안전 영역이 있어도 겹치지 않게 */ width: max-content; max-width: calc(100% - 32px);
   background: rgba(255,250,240,.92); border-radius: 16px; padding: 10px 16px; font-size: 17px; text-align: center;
   box-shadow: 0 4px 0 rgba(90,70,50,.15); animation: float 2.4s ease-in-out infinite;
 }
@@ -121,7 +125,7 @@ h1 {
 #joyZone {
   position: absolute; right: 0; bottom: 0; width: 220px; height: 240px; touch-action: none;
   display: flex; align-items: flex-end; justify-content: flex-end;
-  padding: 0 24px max(28px, env(safe-area-inset-bottom)) 0;
+  padding: 0 24px max(28px, var(--sab)) 0;
 }
 #joy {
   width: 140px; height: 140px; border-radius: 50%; position: relative;
@@ -143,16 +147,16 @@ h1 {
 @keyframes pop { from { transform: scale(.6); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 #levels .panel { max-height: calc(100cqh - 32px); overflow-y: auto; overflow-x: hidden; padding: 20px 14px; touch-action: pan-y; }
 #hudBabies {
-  position: absolute; right: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 72px); font-size: 22px; color: #fff;
+  position: absolute; right: 16px; top: calc(max(12px, var(--sat)) + 72px); font-size: 22px; color: #fff;
   -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90,70,50,.3);
 }
 #hudBabies.bump { animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
 /* 🪷 길 위 연꽃 수: 아기 오리 수와 같은 모양·자리 (둘 다 있으면 아기 오리 아래) */
 #hudLotus {
-  position: absolute; right: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 72px); font-size: 22px; color: #fff;
+  position: absolute; right: 16px; top: calc(max(12px, var(--sat)) + 72px); font-size: 22px; color: #fff;
   -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90,70,50,.3); pointer-events: none;
 }
-#hudLotus.below { top: calc(max(12px, env(safe-area-inset-top)) + 102px); }
+#hudLotus.below { top: calc(max(12px, var(--sat)) + 102px); }
 #hudLotus.bump { animation: pop .4s cubic-bezier(.2, 1.6, .4, 1); }
 
 /* ---------- 앱 프레임: 넓은 화면(PC)에서는 가운데 폰 모양 화면으로 ---------- */
@@ -190,16 +194,16 @@ h1 {
 .level-pager button:disabled { background: #eee; box-shadow: 0 4px 0 #ddd; color: #bbb; cursor: default; }
 #pgLabel { font-size: 20px; min-width: 90px; }
 #hudHearts {
-  position: absolute; left: 0; right: 0; top: calc(max(12px, env(safe-area-inset-top)) + 112px);
+  position: absolute; left: 0; right: 0; top: calc(max(12px, var(--sat)) + 112px);
   text-align: center; font-size: 15px; letter-spacing: -1px; pointer-events: none;
   filter: drop-shadow(0 2px 0 rgba(90,70,50,.25));
 }
 #hudHearts.bump { animation: shake .45s; }
 #hudCoins {
-  position: absolute; left: 16px; top: calc(max(12px, env(safe-area-inset-top)) + 72px); font-size: 20px; color: #ffe27a;
+  position: absolute; left: 16px; top: calc(max(12px, var(--sat)) + 72px); font-size: 20px; color: #ffe27a;
   -webkit-text-stroke: 2px var(--ink); paint-order: stroke fill; text-shadow: 0 3px 0 rgba(90,70,50,.3); pointer-events: none;
 }
-.race-bar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(max(12px, env(safe-area-inset-top)) + 140px); width: 62%; pointer-events: none; z-index: 2; }
+.race-bar { position: absolute; left: 50%; transform: translateX(-50%); top: calc(max(12px, var(--sat)) + 140px); width: 62%; pointer-events: none; z-index: 2; }
 .race-bar.hidden { display: none; }
 .rb-track { position: relative; height: 10px; border-radius: 999px; background: rgba(255, 250, 240, .9); box-shadow: 0 2px 0 rgba(90, 70, 50, .25); }
 .rb-icon { position: absolute; top: 50%; transform: translate(-50%, -55%) scaleX(-1); font-size: 22px; transition: left .1s linear; }   /* 오른쪽(결승선)을 바라봄 */
@@ -210,10 +214,22 @@ h1 {
 .rb-flag::after { content: ''; position: absolute; left: 5px; top: 1px; width: 17px; height: 12px; border-radius: 1px 3px 3px 1px;
   background: conic-gradient(#222 25%, #fff 0 50%, #222 0 75%, #fff 0) 0 0 / 6px 6px; box-shadow: 0 0 0 1px rgba(0,0,0,.35); }
 #hudCoins.bump { animation: pop .3s cubic-bezier(.2, 1.6, .4, 1); }
+/* ❄️ 겨울: 모은 눈송이 (코인 바로 아래) */
+#hudSnow {
+  position: absolute; left: 16px; top: calc(max(12px, var(--sat)) + 100px); font-size: 18px; color: #e7f5ff;
+  -webkit-text-stroke: 2px #1c4f7a; paint-order: stroke fill; text-shadow: 0 3px 0 rgba(40,70,110,.3); pointer-events: none;
+}
+#hudSnow.hidden { display: none; }
+#hudSnow.bump { animation: pop .3s cubic-bezier(.2, 1.6, .4, 1); }
+#hudSnow:not(.hidden) ~ #hudShield { top: calc(max(12px, var(--sat)) + 130px); }   /* 눈송이가 보이면 방패는 한 줄 아래로 */
+/* ❄️🛷 눈썰매 레이스 버튼: 하늘빛 겨울색 */
+#sledRow { margin-top: -6px; }
+#sledRow.hidden { display: none; }
+.race-btn.sled-btn { background: linear-gradient(180deg, #f1f9ff, #b9e2ff); box-shadow: 0 3px 0 #74b4e0; }
 .coin-need { font-size: 14px; opacity: .75; }
 @keyframes shake { 20%, 60% { transform: translateX(-4px); } 40%, 80% { transform: translateX(4px); } }
 #hudShield {
-  position: absolute; left: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 100px);
+  position: absolute; left: 14px; top: calc(max(12px, var(--sat)) + 100px);
   font-size: 18px; color: #fff; background: rgba(79, 170, 230, .85); border-radius: 999px; padding: 3px 10px;
   box-shadow: 0 3px 0 rgba(40, 110, 170, .5);
 }
@@ -221,7 +237,7 @@ h1 {
 #title { align-items: stretch; touch-action: none; }
 #title .title-card {
   display: flex; flex-direction: column; align-items: center; height: 100%;
-  padding: 10cqh 0 max(6cqh, env(safe-area-inset-bottom)); animation: none;
+  padding: 10cqh 0 max(6cqh, var(--sab)); animation: none;
 }
 #title .title-card .big-btn { margin-top: auto; padding-top: 10px; padding-bottom: 10px; }   /* START 버튼 높이 조금 낮게 */
 #title .title-card { padding-top: 6cqh; }
@@ -297,7 +313,7 @@ h1 {
 /* ---------- 꾸미기 ---------- */
 .levels-bottom { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .wardrobe-btn { font-size: 15px; padding: 7px 12px; background: var(--yellow); box-shadow: 0 3px 0 var(--yellow-dark); }
-#wardrobe { align-items: flex-end; padding-bottom: max(52px, calc(env(safe-area-inset-bottom) + 36px)); }   /* 맨 아래 '레벨 선택' 버튼이 휴대폰 홈 버튼(제스처 바)과 겹치지 않게 위로 */
+#wardrobe { align-items: flex-end; padding-bottom: max(52px, calc(var(--sab) + 36px)); }   /* 맨 아래 '레벨 선택' 버튼이 휴대폰 홈 버튼(제스처 바)과 겹치지 않게 위로 */
 #wardrobe .panel.sheet { position: relative; width: 100%; max-height: 58cqh; overflow-y: auto; touch-action: pan-y; padding: 14px 12px 12px; border-radius: 26px 26px 20px 20px; }
 #wardrobe h2 { font-size: 24px; margin: 0 0 4px; }
 .wd-stars { font-size: 17px; }
@@ -323,7 +339,7 @@ h1 {
 .wd-next { margin-bottom: 8px; }
 #btnWardrobeBack { padding: 2px 12px; }
 /* 꾸미기: 화면 높이에 맞춰 칸 높이를 줄여서 '오리 꾸미기' 제목부터 '레벨 선택'까지 스크롤 없이 한 화면에 (cqh = 앱 화면 높이의 1%) */
-#wardrobe { padding-bottom: max(clamp(20px, 5cqh, 52px), calc(env(safe-area-inset-bottom) + 24px)); }
+#wardrobe { padding-bottom: max(clamp(20px, 5cqh, 52px), calc(var(--sab) + 24px)); }
 #wardrobe .panel.sheet { max-height: 66cqh; padding: clamp(8px, 1.4cqh, 12px) 12px clamp(6px, 1.2cqh, 12px); }
 #wardrobe h2 { font-size: clamp(19px, 3.1cqh, 24px); margin: 0 0 2px; }
 #wardrobe .wd-stars { font-size: clamp(14px, 2.1cqh, 17px); }
@@ -361,7 +377,7 @@ h1 {
 .final-result { position: absolute; left: 0; right: 0; width: max-content; bottom: 9cqh; z-index: 20; animation: pop .4s both cubic-bezier(.2, 1.6, .4, 1); }
 .final-result.hidden { display: none; }
 .final-result { padding-top: 10px; padding-bottom: 10px; }   /* START 버튼처럼 높이 낮게 */
-.hint.in-race { top: calc(max(12px, env(safe-area-inset-top)) + 180px); }   /* 레이스: 상태바 아래로 */
+.hint.in-race { top: calc(max(12px, var(--sat)) + 180px); }   /* 레이스: 상태바 아래로 */
 .hint.in-race + .countdown { top: 40%; }   /* 레이스: 카운트다운 숫자가 알림과 겹치지 않게 */
 
 /* 결과·일시정지 팝업은 조금 촘촘하게 (새 꾸미기 알림이 붙어도 스크롤 없이) */
@@ -423,7 +439,7 @@ details.lic pre { white-space: pre-wrap; word-break: break-word; font-family: ui
 
 /* 🎈 풍선 공터: 날려 보낸 풍선 수 (오른쪽 위, 크게) */
 #hudBalloons {
-  position: absolute; right: 14px; top: calc(max(12px, env(safe-area-inset-top)) + 102px); pointer-events: none;
+  position: absolute; right: 14px; top: calc(max(12px, var(--sat)) + 102px); pointer-events: none;
   font-size: 24px; line-height: 1; padding: 4px 12px 5px; border-radius: 999px; color: #fff;
   background: rgba(255, 107, 129, .9); box-shadow: 0 4px 0 rgba(170, 50, 75, .45);
   -webkit-text-stroke: 1.5px var(--ink); paint-order: stroke fill; font-variant-numeric: tabular-nums;
@@ -462,7 +478,7 @@ details.lic pre { white-space: pre-wrap; word-break: break-word; font-family: ui
 
 /* 📒 새 스티커 카드 (화면 위에서 쏙) */
 .sticker-toast {
-  position: absolute; left: 50%; top: calc(max(12px, env(safe-area-inset-top)) + 150px); z-index: 6; pointer-events: none;
+  position: absolute; left: 50%; top: calc(max(12px, var(--sat)) + 150px); z-index: 6; pointer-events: none;
   display: flex; align-items: center; gap: 8px; padding: 6px 14px 6px 8px; border-radius: 20px;
   background: #fffbe6; box-shadow: 0 5px 0 #f0d77a, 0 8px 18px rgba(0,0,0,.18); border: 3px solid var(--yellow);
   transform: translateX(-50%); animation: stkIn .5s cubic-bezier(.2, 1.6, .4, 1);
