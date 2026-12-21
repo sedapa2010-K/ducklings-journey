@@ -65,6 +65,10 @@ h1 {
 }
 .level-btn .best { font-size: 13px; opacity: .8; white-space: nowrap; min-height: 1em; }
 .level-btn.locked { opacity: .5; pointer-events: none; }
+.level-btn { position: relative; }
+.level-btn.frozen { background: linear-gradient(180deg, #eaf6ff, #fff); box-shadow: 0 4px 0 #b9dcf5; }   /* ❄️ 겨울 한정 언 물길 레벨 */
+.level-btn.frozen .num { background: #a5d8ff; box-shadow: inset 0 -4px 0 #74c0fc; }
+.level-btn .ice-tag { position: absolute; top: 2px; right: 4px; font-size: 14px; line-height: 1; }
 .level-btn.locked .num { background: #ddd; box-shadow: inset 0 -4px 0 #bbb; font-size: 16px; }
 .ghost-btn { background: transparent; font-size: 17px; padding: 8px 14px; opacity: .8; }
 

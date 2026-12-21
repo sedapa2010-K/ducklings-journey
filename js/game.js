@@ -7596,7 +7596,9 @@ function updateBoss(dt) {
     const m = ud.model, tail = m.userData.tail, croc = B.kind === 'croc', fq = (croc ? 2.0 : 2.6) * (0.8 + 0.2 * clamp((B.v || 0) / 5, 0, 1.5)), ph = elapsed * fq, sw = Math.sin(ph);
     const emerge = B.inT < 1 ? Math.sin(B.inT * Math.PI) * 0.5 - (1 - B.inT) * 0.9 : 0;   // 물속에서 스르르 떠올라 첨벙
     const lunge = Math.sin(Math.PI * Math.min(1, B.atk * 1.15));
-    bd.position.y = -0.08 + near * 0.08 + emerge - B.dive * 1.15 + lunge * (croc ? 0.22 : 0.4) + Math.sin(ph * 0.5) * 0.03;
+    // (🐟 메기는 물 위로 등·머리가 드러나게 떠서 헤엄 · 가끔 더 불쑥 솟았다 가라앉아 뭐가 쫓아오는지 보임)
+    const surf = croc ? 0 : 0.2 + Math.max(0, Math.sin(elapsed * 1.3)) * 0.14;
+    bd.position.y = -0.08 + surf + near * 0.08 + emerge - B.dive * 1.15 + lunge * (croc ? 0.22 : 0.4) + Math.sin(ph * 0.5) * (croc ? 0.03 : 0.05);
     bd.position.z = -lunge * (croc ? 1.0 : 0.75);   // 덤벼듦 (로컬 -z 가 앞)
     bd.rotation.y = sw * (croc ? 0.05 : 0.07); bd.rotation.z = Math.sin(ph + 0.6) * 0.035;
     bd.rotation.x = -near * 0.06 - lunge * (croc ? 0.18 : 0.3) + B.dive * 0.12;   // (잠수할 땐 머리부터 살짝 숙이고 들어감)
@@ -7606,7 +7608,7 @@ function updateBoss(dt) {
     }
     if (tail) tail.rotation.y = Math.sin(ph - 1.3) * (croc ? 0.4 : 0.5);
     // 🌊 머리 쪽 물이 불룩하게 밀려 올라오고 둘레에 거품 (물 표면 자체가 움직임)
-    const amp = (B.kind === 'croc' ? 0.15 : 0.18) * k0 * (1 - B.dive * 0.85) * (B.crashT != null ? Math.max(0, 1 - B.crashT) : 1);
+    const amp = (B.kind === 'croc' ? 0.15 : 0.08) * k0 * (1 - B.dive * 0.85) * (B.crashT != null ? Math.max(0, 1 - B.crashT) : 1);
     updateDenseWater(world, { waters: B.dense, waves: amp > 0.004 ? [{ d: B.d + BOSS_SNOUT + 0.3, lat: B.lat, lw: q.w * 0.55, grow: 1, amp, dir: 1 }] : [] });
     if (k0 > 0.3 && !B.done && Math.random() < dt * 26) { const o = clamp(B.lat + (Math.random() - 0.5) * 1.2, -q.w + 0.2, q.w - 0.2), f = BOSS_SNOUT - 0.4 + Math.random() * 0.9; spawnDrop(q.x + q.nx * o + q.tx * f, q.y + 0.1, q.z + q.nz * o + q.tz * f, q.tx * 1.4 + q.nx * (Math.random() - 0.5), 0.8 + Math.random() * 1.2, q.tz * 1.4 + q.nz * (Math.random() - 0.5), 0.07, 0.45); }
   } else if (B.kind === 'eagle') {   // 하늘에서 내리꽂으며 등장 · 크게 날개짓 · 가까우면 낮게 · 덮칠 때 휙
@@ -8933,19 +8935,28 @@ function outOfHearts() {   // 하트를 모두 잃음 → 코인으로 이어하
   state = 'failed';
   Sfx.fail();
   persist();
-  const coins = save.coins || 0, can = coins >= CONTINUE_COST;
+  const coins = save.coins || 0, can = coins >= CONTINUE_COST, rw = rwOffer();
+  const adBtn = [t('adContBtn'), b => adContinue(b)];   // 📺 광고 보고 이어하기 (한 판에 1번)
   showPopup({ icon: '💔', title: t('noHeartsTitle'),
-    text: can ? t('continueText', CONTINUE_COST, coins) : t('noHeartsText') + `<br><span class="coin-need">${t('needCoins', CONTINUE_COST, coins)}</span>`,
-    buttons: can ? [[t('continueBtn', CONTINUE_COST), () => continueRun()], [t('restartNow'), () => startLevel(levelIdx), true], [t('levels'), () => openLevels(), true]]
-                 : [[t('restartNow'), () => startLevel(levelIdx)], [t('levels'), () => openLevels(), true]] });
+    text: can ? t('continueText', CONTINUE_COST, coins) : (rw ? t('adContText') : t('noHeartsText')) + `<br><span class="coin-need">${t('needCoins', CONTINUE_COST, coins)}</span>`,
+    buttons: can ? [[t('continueBtn', CONTINUE_COST), () => continueRun()], ...(rw ? [[adBtn[0], adBtn[1], true]] : []), [t('restartNow'), () => startLevel(levelIdx), true], [t('levels'), () => openLevels(), true]]
+                 : [...(rw ? [adBtn] : []), [t('restartNow'), () => startLevel(levelIdx), rw], [t('levels'), () => openLevels(), true]] });
   // (예전엔 2.6초 뒤 저절로 다시 시작했지만, 레벨 선택 버튼을 누를 수 있게 이제는 직접 고름)
 }
 // 🪙 이어하기: 코인을 내고 하트를 다시 가득 채워 떨어진 자리 근처에서 계속
 const CONTINUE_COST = 50;
-function continueRun(adDone) {
-  if (state !== 'failed' || (save.coins || 0) < CONTINUE_COST || ads.busy) return;
-  if (adDone !== true && adBeforeContinue()) return;   // 📺 이어하기 3번마다 전면 광고 (닫히면 이어서 출발)
-  save.coins -= CONTINUE_COST; persist(); updateCoinsHud(true);
+function adContinue(btn) {   // 📺 보상형 광고를 끝까지 보면 코인 없이 이어하기
+  if (state !== 'failed' || ads.busy || !rwOffer()) return;
+  const ok = showRewarded(got => {
+    if (got) { ads.rwUsed = true; continueRun(true, true); }
+    else showToast(t('adContNoReward'), 1800);
+  });
+  if (!ok) { showToast(t('adContLoading'), 1800); if (btn) { btn.disabled = true; setTimeout(() => { btn.disabled = false; }, 2500); } }
+}
+function continueRun(adDone, free) {
+  if (state !== 'failed' || (!free && (save.coins || 0) < CONTINUE_COST) || ads.busy) return;
+  if (!free && adDone !== true && adBeforeContinue()) return;   // 📺 이어하기 3번마다 전면 광고 (닫히면 이어서 출발) · 광고 보고 이어한 건 안 셈
+  if (!free) { save.coins -= CONTINUE_COST; persist(); updateCoinsHud(true); }
   hearts = maxHearts(); updateHeartsHud(true);
   show(null); setControlMode(controlMode); lastT = performance.now();
   heartSpawns = HEART_MAX_PER_LEVEL;   // 이어한 뒤엔 하트 아이템은 더 안 나옴
@@ -9710,7 +9721,7 @@ function updateWakeLock() {
 // 📺 전면 광고 (AdMob · 앱에서만, build-apk.sh 가 플러그인과 window.DUCK_ADS 를 넣음). 브라우저에선 광고 없이 바로 진행
 //   레벨 6부터 판을 시작할 때 5판마다 한 번 + 코인 이어하기 3번마다 한 번. 게임 도중엔 절대 안 띄우고, 판과 판 사이(버튼을 누른 뒤)에만
 const AD_KEY = 'duckwaterway.ads', AD_FROM_LEVEL = 6, AD_EVERY_PLAYS = 5, AD_EVERY_CONT = 3;
-const ads = { plays: 0, conts: 0, ready: false, loading: false, busy: false, on: false, cfg: null, A: null, shown: 0 };
+const ads = { plays: 0, conts: 0, ready: false, loading: false, busy: false, on: false, cfg: null, A: null, shown: 0, rwReady: false, rwLoading: false, rwUsed: false };   // rw*: 📺 보상형 광고 (보고 이어하기, 한 판에 1번)
 try { const a = JSON.parse(localStorage.getItem(AD_KEY) || '{}'); ads.plays = a.plays | 0; ads.conts = a.conts | 0; } catch (e) {}
 function adSave() { try { localStorage.setItem(AD_KEY, JSON.stringify({ plays: ads.plays, conts: ads.conts })); } catch (e) {} }
 function adLoad() {   // 다음 광고를 미리 받아 둠 (보여 줄 때 기다리지 않게)
@@ -9719,6 +9730,32 @@ function adLoad() {   // 다음 광고를 미리 받아 둠 (보여 줄 때 기�
   ads.A.prepareInterstitial({ adId: ads.cfg.interstitial, isTesting: !!ads.cfg.testing })
     .then(() => { ads.ready = true; }).catch(() => { setTimeout(adLoad, 30000); })   // 인터넷이 없으면 30초 뒤 다시
     .finally(() => { ads.loading = false; });
+}
+function rwLoad() {   // 📺 보상형 광고 미리 받아 두기
+  if (!ads.on || !ads.cfg.rewarded || ads.rwReady || ads.rwLoading) return;
+  ads.rwLoading = true;
+  ads.A.prepareRewardVideoAd({ adId: ads.cfg.rewarded, isTesting: !!ads.cfg.testing })
+    .then(() => { ads.rwReady = true; }).catch(() => { setTimeout(rwLoad, 30000); })
+    .finally(() => { ads.rwLoading = false; });
+}
+const rwOffer = () => !!(ads.on && ads.cfg && ads.cfg.rewarded && !ads.rwUsed);   // 실패 화면에 '광고 보고 이어하기'를 보여 줄지
+function showRewarded(go) {   // 광고를 끝까지 보면 go(true), 중간에 닫거나 못 띄우면 go(false)
+  if (!ads.on || ads.busy) return false;
+  if (!ads.rwReady) { rwLoad(); return false; }
+  ads.busy = true; ads.rwReady = false;
+  const hs = [];
+  let done = false, got = false;
+  const finish = () => {
+    if (done) return; done = true; ads.busy = false;
+    hs.forEach(h => h.then(x => x.remove()).catch(() => {}));
+    Sfx.resume(); lastT = performance.now();
+    rwLoad(); go(got);
+  };
+  hs.push(ads.A.addListener('onRewardedVideoAdReward', () => { got = true; }),
+    ads.A.addListener('onRewardedVideoAdDismissed', finish), ads.A.addListener('onRewardedVideoAdFailedToShow', finish));
+  Sfx.suspend();
+  ads.A.showRewardVideoAd().then(r => { if (r) got = true; ads.shown++; }).catch(finish);   // (끝까지 보면 보상 이벤트 또는 결과로 알려 줌)
+  return true;
 }
 (async () => {
   const A = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.AdMob, cfg = window.DUCK_ADS;
@@ -9730,7 +9767,7 @@ function adLoad() {   // 다음 광고를 미리 받아 둠 (보여 줄 때 기�
       const ci = await A.requestConsentInfo({ tagForUnderAgeOfConsent: !!cfg.childDirected });
       if (ci.status === 'REQUIRED' && ci.isConsentFormAvailable) await A.showConsentForm();
     } catch (e) {}
-    ads.on = true; adLoad();
+    ads.on = true; adLoad(); rwLoad();
   } catch (e) {}
 })();
 function showAd(go) {   // 광고를 보여 주고, 닫히면(또는 못 띄우면) go()
@@ -11673,8 +11710,9 @@ function renderLevelPage() {
   for (let i = from; i < to; i++) {
     const n = i + 1, locked = !ALL_OPEN && n > save.unlocked;   // (테스트 APK · ?unlock=1 이면 모든 레벨 열림)
     const b = document.createElement('button');
-    b.className = 'level-btn' + (locked ? ' locked' : '');
-    b.innerHTML = `<span class="num">${locked ? '🔒' : n}</span>` +
+    const ice = isWinter() && FROZEN_LEVELS.includes(n);   // ❄️ 겨울 한정 언 물길 레벨
+    b.className = 'level-btn' + (locked ? ' locked' : '') + (ice ? ' frozen' : '');
+    b.innerHTML = (ice ? '<span class="ice-tag">❄️</span>' : '') + `<span class="num">${locked ? '🔒' : n}</span>` +
       (locked ? '' : starsHtml(starCount(save.missions[n] || 0), 'small')) +
       `<span class="best">${bestFor()[n] ? bestFor()[n].toFixed(1) + 's' : (locked ? '' : '-')}</span>`;
     b.onclick = () => { Sfx.click(); startLevel(i); };
@@ -11691,6 +11729,7 @@ function startLevel(i, opts = {}) {
   if (ads.busy) return;   // (광고가 뜨는 사이 버튼을 또 누른 것)
   if (!opts.adDone && adBeforeLevel(i)) return;   // 📺 5판마다 전면 광고 (닫히면 이 판이 시작됨)
   lastStarted = i;
+  ads.rwUsed = false;   // 📺 광고 보고 이어하기는 판마다 1번
   if (i === 0 && !opts.skipIntro && (state === 'levels' || state === 'title')) { playTitleIntro(); return; }   // 🐣 레벨 1: 첫 화면 연못 이야기부터
   $('#btnControl').style.visibility = ''; $('#btnCalib').style.visibility = '';   // 도착 때 숨긴 조작 버튼 되살림
   Sfx.init(); Sfx.setSong(LEVELS[i].theme || themeFor(i + 1)); Sfx.bgmStart();
@@ -11708,6 +11747,7 @@ function startLevel(i, opts = {}) {
 function beginCountdown(i) {
   const L = LEVELS[i];
   state = 'countdown'; countT = 3;
+  if (world.frozen) setTimeout(() => { if (state === 'countdown' || state === 'playing') showToast(t('frozenToast'), 3200); }, 400);   // ❄️ 겨울 한정 안내
   snapCamera();
   showCount('3', false); Sfx.beep(false);
   setTimeout(() => Sfx.quack(), 200);

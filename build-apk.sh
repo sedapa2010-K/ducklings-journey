@@ -19,6 +19,7 @@
 # 📺 광고 (AdMob 전면 광고) ID: C:\Users\leejj\android-build\admob.properties
 #   appId=ca-app-pub-XXXXXXXXXXXXXXXX~YYYYYYYYYY          (AdMob 앱 ID: 물결 ~ 이 들어간 것)
 #   interstitialId=ca-app-pub-XXXXXXXXXXXXXXXX/ZZZZZZZZZZ (전면 광고 단위 ID: 빗금 / 이 들어간 것)
+#   rewardedId=ca-app-pub-XXXXXXXXXXXXXXXX/WWWWWWWWWW     (보상형 광고 단위 ID: '광고 보고 이어하기' · 없으면 그 버튼만 안 나옴)
 #   childDirected=true                                     (어린이 대상 광고 설정 · 기본 true)
 #   테스트 APK 는 이 파일과 상관없이 항상 Google 테스트 광고를 씀 (실제 광고를 직접 누르면 계정 정지 위험).
 #   출시용 AAB 는 이 파일이 없으면 빌드를 멈춤.
@@ -54,13 +55,14 @@ ADMOB_PROPS="$TOOLS/admob.properties"
 prop() { { grep -E "^$1=" "$ADMOB_PROPS" 2>/dev/null || true; } | head -1 | cut -d= -f2- | tr -d '\r ' ; }   # (파일이 없어도 멈추지 않게)
 ADMOB_CHILD="$(prop childDirected)"; [ -z "$ADMOB_CHILD" ] && ADMOB_CHILD=true
 if [ "$MODE" = "release" ]; then
-  ADMOB_APP="$(prop appId)"; ADMOB_INTER="$(prop interstitialId)"; ADMOB_TEST=false
+  ADMOB_APP="$(prop appId)"; ADMOB_INTER="$(prop interstitialId)"; ADMOB_REWARD="$(prop rewardedId)"; ADMOB_TEST=false
+  [ -z "$ADMOB_REWARD" ] && echo "⚠️  rewardedId 가 없어서 '광고 보고 이어하기' 버튼은 빠져요 ($ADMOB_PROPS)"
   if [ -z "$ADMOB_APP" ] || [ -z "$ADMOB_INTER" ]; then
     echo "❌ 광고 ID가 없어요. $ADMOB_PROPS 파일에 appId= 와 interstitialId= 를 적어 주세요 (AdMob 콘솔 → 앱 → 앱 설정 / 광고 단위)."
     exit 1
   fi
 else
-  ADMOB_APP="ca-app-pub-3940256099942544~3347511713"; ADMOB_INTER="ca-app-pub-3940256099942544/1033173712"; ADMOB_TEST=true
+  ADMOB_APP="ca-app-pub-3940256099942544~3347511713"; ADMOB_INTER="ca-app-pub-3940256099942544/1033173712"; ADMOB_REWARD="ca-app-pub-3940256099942544/5224354917"; ADMOB_TEST=true
 fi
 
 echo "1) 게임 파일을 앱 프로젝트로 복사"
@@ -73,7 +75,7 @@ if [ "$MODE" != "release" ]; then   # 🧪 테스트용 APK 에만: 모든 레�
   echo "   (테스트 APK: 모든 레벨·레이스 열림)"
 fi
 # 📺 광고 설정 파일 (game.js 가 window.DUCK_ADS 로 읽음)
-echo "window.DUCK_ADS = { interstitial: '$ADMOB_INTER', testing: $ADMOB_TEST, childDirected: $ADMOB_CHILD };   // build-apk.sh 가 만듦" > "$APP/www/js/ads-config.js"
+echo "window.DUCK_ADS = { interstitial: '$ADMOB_INTER', rewarded: '$ADMOB_REWARD', testing: $ADMOB_TEST, childDirected: $ADMOB_CHILD };   // build-apk.sh 가 만듦" > "$APP/www/js/ads-config.js"
 sed -i 's#<script src="js/i18n.js"></script>#<script src="js/ads-config.js"></script><script src="js/i18n.js"></script>#' "$APP/www/index.html"
 
 cd "$APP"
