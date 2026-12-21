@@ -205,6 +205,12 @@ grep -q 'android.permission.INTERNET' "$MAN" || sed -i 's#</manifest>#    <uses-
 # 📺 AdMob 앱 ID (매번 새로 씀: 테스트 APK ↔ 출시용 AAB 가 서로 다른 ID)
 grep -q 'com.google.android.gms.ads.APPLICATION_ID' "$MAN" || sed -i 's#</application>#    <meta-data android:name="com.google.android.gms.ads.APPLICATION_ID" android:value="@string/admob_app_id" />\n    </application>#' "$MAN"
 printf '<?xml version="1.0" encoding="utf-8"?>\n<resources><string name="admob_app_id" translatable="false">%s</string></resources>\n' "$ADMOB_APP" > "$RES/values/admob.xml"
+# 👶 어린이도 하는 게임 (가족 정책): 광고 SDK 가 자동으로 넣는 광고 ID·광고 서비스 권한을 뺌
+#    (Play Console '광고 ID' 신고는 '사용 안 함' · childDirected=false 로 바꿔도 이건 그대로 둠)
+grep -q 'xmlns:tools=' "$MAN" || sed -i 's#<manifest xmlns:android="http://schemas.android.com/apk/res/android"#<manifest xmlns:android="http://schemas.android.com/apk/res/android" xmlns:tools="http://schemas.android.com/tools"#' "$MAN"
+for PERM in com.google.android.gms.permission.AD_ID android.permission.ACCESS_ADSERVICES_AD_ID android.permission.ACCESS_ADSERVICES_ATTRIBUTION android.permission.ACCESS_ADSERVICES_TOPICS; do
+  grep -q "$PERM\" tools:node=\"remove\"" "$MAN" || sed -i "s#</manifest>#    <uses-permission android:name=\"$PERM\" tools:node=\"remove\" />\n</manifest>#" "$MAN"
+done
 # 📳 진동 권한 (위험 권한 아님: 설치할 때 따로 묻지 않음)
 grep -q 'android.permission.VIBRATE' "$MAN" || sed -i 's#</manifest>#    <uses-permission android:name="android.permission.VIBRATE" />\n</manifest>#' "$MAN"
 

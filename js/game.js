@@ -9721,7 +9721,7 @@ function updateWakeLock() {
 // 📺 전면 광고 (AdMob · 앱에서만, build-apk.sh 가 플러그인과 window.DUCK_ADS 를 넣음). 브라우저에선 광고 없이 바로 진행
 //   레벨 6부터 판을 시작할 때 5판마다 한 번 + 코인 이어하기 3번마다 한 번. 게임 도중엔 절대 안 띄우고, 판과 판 사이(버튼을 누른 뒤)에만
 const AD_KEY = 'duckwaterway.ads', AD_FROM_LEVEL = 6, AD_EVERY_PLAYS = 5, AD_EVERY_CONT = 3;
-const ads = { plays: 0, conts: 0, ready: false, loading: false, busy: false, on: false, cfg: null, A: null, shown: 0, rwReady: false, rwLoading: false, rwUsed: false };   // rw*: 📺 보상형 광고 (보고 이어하기, 한 판에 1번)
+const ads = { plays: 0, conts: 0, ready: false, loading: false, busy: false, on: false, cfg: null, A: null, shown: 0, rwReady: false, rwLoading: false, rwUsed: false, privacyReq: false };   // rw*: 📺 보상형 광고 (보고 이어하기, 한 판에 1번)
 try { const a = JSON.parse(localStorage.getItem(AD_KEY) || '{}'); ads.plays = a.plays | 0; ads.conts = a.conts | 0; } catch (e) {}
 function adSave() { try { localStorage.setItem(AD_KEY, JSON.stringify({ plays: ads.plays, conts: ads.conts })); } catch (e) {} }
 function adLoad() {   // 다음 광고를 미리 받아 둠 (보여 줄 때 기다리지 않게)
@@ -9766,6 +9766,8 @@ function showRewarded(go) {   // 광고를 끝까지 보면 go(true), 중간에 
     try {   // 🇪🇺 개인정보 동의 (필요한 지역에서만 Google 동의 창이 뜸)
       const ci = await A.requestConsentInfo({ tagForUnderAgeOfConsent: !!cfg.childDirected });
       if (ci.status === 'REQUIRED' && ci.isConsentFormAvailable) await A.showConsentForm();
+      const c2 = await A.requestConsentInfo({ tagForUnderAgeOfConsent: !!cfg.childDirected });   // 동의를 고른 뒤 다시 물어봄
+      ads.privacyReq = (c2 || ci).privacyOptionsRequirementStatus === 'REQUIRED';   // 🇪🇺 유럽 사용자만: 설정에 '개인정보 옵션' 버튼
     } catch (e) {}
     ads.on = true; adLoad(); rwLoad();
   } catch (e) {}
@@ -11874,7 +11876,13 @@ function renderSettings() {
   rate.className = 'rate-link'; rate.href = STORE_URL; rate.target = '_blank'; rate.rel = 'noopener'; rate.textContent = t('rateApp');
   rate.onclick = () => Sfx.click();
   const rn = document.createElement('div'); rn.className = 'set-note rate-note'; rn.textContent = t('rateNote');
-  links.append(rate, rn, lb, pp); body.appendChild(links);
+  links.append(rate, rn, lb, pp);
+  if (ads.privacyReq && ads.A && ads.A.showPrivacyOptionsForm) {   // 🇪🇺 광고 개인정보 동의를 다시 고르는 버튼 (GDPR 지역에서만 보임)
+    const po = document.createElement('button'); po.textContent = t('privacyOptions');
+    po.onclick = () => { Sfx.click(); Sfx.suspend(); ads.A.showPrivacyOptionsForm().catch(() => {}).then(() => { Sfx.resume(); lastT = performance.now(); }); };
+    links.appendChild(po);
+  }
+  body.appendChild(links);
   const ver = document.createElement('div'); ver.className = 'app-ver';   // ℹ️ 앱 버전 (앱에선 안드로이드가 알려 주는 versionName·versionCode)
   ver.textContent = appVersion ? t('appVersion', appVersion.version, appVersion.build) : t('appVersionWeb');
   body.appendChild(ver);
